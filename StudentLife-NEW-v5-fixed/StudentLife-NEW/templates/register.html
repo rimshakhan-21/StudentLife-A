@@ -1,0 +1,28 @@
+{% extends 'base.html' %}
+{% block title %}Create account{% endblock %}
+{% block shell %}
+<div class="auth-scene">
+    <span class="deco" style="left:7%;top:14%;width:64px">{{ art('star') }}</span><span class="deco" style="right:9%;bottom:12%;width:120px">{{ art('cloud') }}</span><span class="deco" style="left:10%;bottom:12%;width:110px">{{ art('pencil') }}</span>
+    <div class="auth-grid">
+        <div class="auth-hero">
+            <div class="hand">hi! I'm Pip, your study buddy</div>
+            <h1>Let's set up<br><span style="background:linear-gradient(transparent 58%,var(--mint) 58%)">your journal</span></h1>
+            <span class="pip float">{{ pip('cheer', 'lg') }}</span>
+        </div>
+        <div class="auth-card taped">
+            <h2>Create your account</h2>
+            <p class="item-meta" style="margin-bottom:1rem">Start organizing your student life.</p>
+            {% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}<div class="flash {{ category }}" role="alert"><div>{{ message }}</div></div>{% endfor %}{% endwith %}
+            <form method="post">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="mb-3"><label class="form-label" for="name">Full name</label><input class="form-control" id="name" name="name" maxlength="80" required autofocus></div>
+                <div class="mb-3"><label class="form-label" for="email">Email</label><input class="form-control" id="email" name="email" type="email" maxlength="120" required></div>
+                <div class="mb-3"><label class="form-label" for="password">Password <small class="text-muted">(min 8 characters)</small></label><input class="form-control" id="password" name="password" type="password" minlength="8" required></div>
+                <div class="mb-4"><label class="form-label" for="confirm">Confirm password</label><input class="form-control" id="confirm" name="confirm" type="password" minlength="8" required></div>
+                <button class="btn btn-primary w-100" type="submit">Create account</button>
+            </form>
+            <p class="text-center mt-3 mb-0">Already registered? <a href="{{ url_for('auth.login') }}"><strong>Log in</strong></a></p>
+        </div>
+    </div>
+</div>
+{% endblock %}

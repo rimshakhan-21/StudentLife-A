@@ -1,0 +1,62 @@
+{% extends 'base.html' %}
+{% block title %}Reminders{% endblock %}
+{% macro reminder_fields() %}
+    <div class="mb-3"><label class="form-label">Title</label><input class="form-control" name="title" maxlength="150" required></div>
+    <div class="row g-3 mb-3">
+        <div class="col-sm-6"><label class="form-label">Category</label><select class="form-select" name="category">{% for c in categories %}<option value="{{ c }}">{{ c|capitalize }}</option>{% endfor %}</select></div>
+        <div class="col-sm-6"><label class="form-label">Date and time</label><input class="form-control" type="datetime-local" name="remind_at" required></div>
+    </div>
+    <div><label class="form-label">Notes</label><textarea class="form-control" name="notes" rows="2" maxlength="500"></textarea></div>
+{% endmacro %}
+{% block content %}
+<div class="page-title">
+    <div class="t">{{ art('calendar', 'sm') }}<div><h1>Reminders</h1><p>Pop-ups and the bell badge tell you when something is due, while the app is open.</p></div></div>
+    <div class="actions"><button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addReminder"><i class="fa-solid fa-plus"></i> New reminder</button></div>
+</div>
+<div class="mb"><div class="tabs">{% for key, label in [('upcoming', 'Upcoming'), ('completed', 'Completed'), ('all', 'All')] %}<a class="{{ 'on' if show == key }}" href="{{ url_for('studentlife.reminders', show=key) }}">{{ label }}</a>{% endfor %}</div></div>
+
+<div class="grid g-8-4">
+    <section class="sticker">
+        {% if reminders %}
+        <ul class="timeline big">
+            {% for r in reminders %}
+            <li class="tl {{ 'done' if r.completed else 'soon' if r.due }}" style="animation-delay:{{ loop.index0 * 0.06 }}s">
+                <span class="node"><i class="fa-solid {{ 'fa-check' if r.completed else 'fa-bell' }}"></i></span>
+                <div class="when">{{ r.remind_at }}</div>
+                <div class="card" style="cursor:default">
+                    <div class="row-flex" style="flex-wrap:nowrap">
+                        <form method="post" action="{{ url_for('studentlife.reminder_toggle', reminder_id=r.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button class="chk {{ 'on' if r.completed }}" aria-label="Toggle completed" title="{{ 'Mark not done' if r.completed else 'Mark completed' }}"><i class="fa-solid fa-check"></i></button></form>
+                        <div class="grow">
+                            <div class="item-title {{ 'done' if r.completed }}">{{ r.title }} {% if r.due %}<span class="pill pill-high"><i class="fa-solid fa-bell"></i> Due now</span>{% endif %}</div>
+                            <div class="item-meta"><span class="pill pill-blue">{{ r.category }}</span>{% if r.notes %} {{ r.notes }}{% endif %}</div>
+                        </div>
+                        <div class="row-actions" style="opacity:1">
+                            <button class="btn-ghost" aria-label="Edit reminder" data-edit="#editReminder" data-action="{{ url_for('studentlife.reminder_edit', reminder_id=r.id) }}" data-values='{{ {"title": r.title, "category": r.category, "remind_at": r.remind_at.replace(" ", "T"), "notes": r.notes}|tojson }}'><i class="fa-solid fa-pen"></i></button>
+                            <form method="post" action="{{ url_for('studentlife.reminder_delete', reminder_id=r.id) }}" data-confirm="Delete this reminder?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-ghost" aria-label="Delete reminder"><i class="fa-solid fa-trash"></i></button></form>
+                        </div>
+                    </div>
+                </div>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}<div class="empty-state">{{ art('calendar', 'lg') }}Nothing here. Create a reminder for an assignment, exam or study session.</div>{% endif %}
+    </section>
+    <div class="stack">
+        <div class="sticker s-peach taped tilt-r"><div class="pip-says">{{ pip('happy', 'sm') }}<div><h5>Pip's tip</h5><p class="mb-0" style="font-weight:700">Keep this tab open and Pip will pop up a reminder right when it is due.</p></div></div></div>
+    </div>
+</div>
+
+<div class="modal fade" id="addReminder" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="{{ url_for('studentlife.reminder_add') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">New Reminder</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">{{ reminder_fields() }}</div>
+    <div class="modal-footer"><button class="btn btn-primary">Create</button></div>
+</form></div></div>
+<div class="modal fade" id="editReminder" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Edit Reminder</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">{{ reminder_fields() }}</div>
+    <div class="modal-footer"><button class="btn btn-primary">Save</button></div>
+</form></div></div>
+{% endblock %}

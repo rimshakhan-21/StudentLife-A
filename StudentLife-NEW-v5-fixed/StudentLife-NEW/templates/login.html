@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}Log in{% endblock %}
+{% block shell %}
+<div class="auth-scene">
+    <span class="deco" style="left:6%;top:12%;width:70px">{{ art('star') }}</span><span class="deco" style="right:8%;top:18%;width:130px">{{ art('cloud') }}</span><span class="deco" style="left:12%;bottom:10%;width:110px">{{ art('pencil') }}</span>
+    <div class="auth-grid">
+        <div class="auth-hero">
+            <div class="hand">welcome back, scholar!</div>
+            <h1>Your student life,<br><span style="background:linear-gradient(transparent 58%,var(--peach) 58%)">all in one journal</span></h1>
+            <span class="pip float">{{ pip('happy', 'lg') }}</span>
+            <div class="feature-pills"><span class="pill pill-high">Tasks</span><span class="pill pill-blue">Attendance</span><span class="pill pill-medium">AI Notes</span><span class="pill pill-low">Quizzes</span></div>
+        </div>
+        <div class="auth-card taped">
+            <h2>Log in</h2>
+            <p class="item-meta" style="margin-bottom:1rem">Manage your student life. Learn smarter. Achieve more.</p>
+            {% with messages = get_flashed_messages(with_categories=true) %}{% for category, message in messages %}<div class="flash {{ category }}" role="alert"><div>{{ message }}</div></div>{% endfor %}{% endwith %}
+            <form method="post" novalidate>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="mb-3"><label class="form-label" for="email">Email</label><input class="form-control" id="email" name="email" type="email" value="{{ email }}" required autofocus></div>
+                <div class="mb-4"><label class="form-label" for="password">Password</label><input class="form-control" id="password" name="password" type="password" required></div>
+                <button class="btn btn-primary w-100" type="submit">Log in</button>
+            </form>
+            <p class="text-center mt-3 mb-0">New here? <a href="{{ url_for('auth.register') }}"><strong>Create an account</strong></a></p>
+        </div>
+    </div>
+</div>
+{% endblock %}

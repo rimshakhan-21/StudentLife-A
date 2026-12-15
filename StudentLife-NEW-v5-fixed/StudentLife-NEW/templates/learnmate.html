@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}Study Buddy{% endblock %}
+{% block content %}
+<section class="welcome fade-in" style="background:var(--mint)">
+    <div>
+        <div class="date">LearnMate AI</div>
+        <h1>Hi, I'm <span class="hl">Pip</span>!</h1>
+        <p class="sub">Your friendly study workspace. Upload your material and I'll help you turn it into notes, quizzes and answers.</p>
+        <div class="chips">
+            <span class="chip"><i class="fa-solid fa-file-pdf"></i> {{ stats.documents }} document{{ 's' if stats.documents != 1 }}</span>
+            <span class="chip peach"><i class="fa-solid fa-note-sticky"></i> {{ stats.notes }} note{{ 's' if stats.notes != 1 }}</span>
+            <span class="chip mint"><i class="fa-solid fa-trophy"></i> {{ (stats.average ~ '% quiz average') if stats.average is not none else 'No quizzes yet' }}</span>
+        </div>
+        <a class="btn btn-primary" href="{{ url_for('learnmate.chat') }}"><i class="fa-solid fa-comments"></i> Chat with Pip</a>
+    </div>
+    <div class="pip-wrap float">{{ art('robot', 'lg') }}<span class="deco" style="right:-10px;top:10px;width:34px">{{ art('star') }}</span></div>
+</section>
+
+<nav class="quick rise" style="grid-template-columns:repeat(5,1fr)" aria-label="Study tools">
+    <a class="qa" style="--c:var(--peach)" href="{{ url_for('learnmate.pdf_analyzer') }}">{{ art('pdf') }}<strong>PDF Analyzer</strong><small>Upload and read your material</small></a>
+    <a class="qa" style="--c:var(--pink)" href="{{ url_for('learnmate.notes') }}">{{ art('notebook') }}<strong>Notes</strong><small>Five note styles</small></a>
+    <a class="qa" style="--c:var(--blue)" href="{{ url_for('learnmate.quiz') }}">{{ art('bulb') }}<strong>Quizzes</strong><small>Practice with scoring</small></a>
+    <a class="qa" style="--c:var(--lav)" href="{{ url_for('learnmate.chat') }}">{{ art('chat') }}<strong>Study Chat</strong><small>Ask about your PDFs</small></a>
+    <a class="qa" style="--c:var(--mint)" href="{{ url_for('learnmate.progress') }}">{{ art('trophy') }}<strong>Progress</strong><small>Scores and weak spots</small></a>
+</nav>
+
+{% if weak %}
+<section class="sticker s-peach tilt-l"><div class="card-head"><h5>Pip says: let's revisit these</h5></div>
+    <div class="row-flex">{% for t in weak %}<a class="suggest-chip" href="{{ url_for('learnmate.quiz', topic=t.topic) }}">{{ t.topic }} · {{ t.accuracy }}%</a>{% endfor %}</div></section>
+{% endif %}
+
+{% endblock %}

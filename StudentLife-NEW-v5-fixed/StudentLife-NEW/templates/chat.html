@@ -1,0 +1,74 @@
+{% extends 'base.html' %}
+{% block title %}Study Chat{% endblock %}
+{% block content %}
+<div class="page-title">
+    <div class="t">{{ pip('happy', 'sm') }}<div><h1>Study Chat</h1><p>Ask Pip about your PDF or any subject. Every answer shows where it came from.</p></div></div>
+</div>
+<div class="chat-room">
+    <aside class="stack">
+        <section class="sticker s-mint taped buddy-card">
+            {{ art('robot', 'md') }}
+            <h5 style="margin-top:.4rem">Pip's reading list</h5>
+            <label class="form-label" for="docSelect" style="display:block;text-align:left">Chat about</label>
+            <select class="form-select" id="docSelect"><option value="">No document (general knowledge)</option>{% for d in documents %}<option value="{{ d.id }}" {{ 'selected' if selected == d.id|string }}>{{ d.original_name }}</option>{% endfor %}</select>
+            <button class="btn btn-sm w-100" id="clearBtn" style="margin-top:.8rem"><i class="fa-regular fa-trash-can"></i> Clear this chat</button>
+        </section>
+    </aside>
+    <div class="chat-box">
+        <div class="chat-log" id="log" aria-live="polite"></div>
+        <div class="row-flex" id="chips" style="margin-bottom:.6rem;gap:.5rem"></div>
+        <form class="row-flex" style="flex-wrap:nowrap" id="form">
+            <input class="form-control" id="msg" maxlength="2000" placeholder="Ask Pip anything..." autocomplete="off" aria-label="Your question" required>
+            <button class="btn btn-primary" id="sendBtn" type="submit" aria-label="Send"><i class="fa-solid fa-paper-plane"></i></button>
+        </form>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const log = document.getElementById('log');
+const TAGS = { 'From your document': 'doc', 'General AI knowledge': 'general', 'Document + general knowledge': 'both' };
+function add(role, text, source) {
+    const div = document.createElement('div');
+    div.className = 'bubble ' + role;
+    const tag = source ? `<div class="source-tag ${TAGS[source] || ''}"><i class="fa-solid ${TAGS[source] === 'doc' ? 'fa-file-lines' : 'fa-globe'}"></i> ${SL.esc(source)}</div>` : '';
+    div.innerHTML = tag + `<div class="md">${role === 'user' ? SL.esc(text) : SL.md(text)}</div>`;
+    log.appendChild(div); log.scrollTop = log.scrollHeight;
+}
+function chips() {
+    const box = document.getElementById('chips'); box.innerHTML = '';
+    const hasDoc = !!docSelect.value;
+    (hasDoc ? ['Summarize this document', 'Explain the main concepts in simple words', 'Give me examples from the document', 'Explain this for exam preparation']
+            : ['Explain recursion in simple words', 'Give an example of a database index', 'What is overfitting in machine learning?']).forEach((q) => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'suggest-chip'; b.textContent = q;
+        b.onclick = () => { msg.value = q; form.requestSubmit(); }; box.appendChild(b);
+    });
+}
+async function loadHistory() {
+    log.innerHTML = ''; chips();
+    try {
+        const res = await SL.api('/api/chat/history?document_id=' + encodeURIComponent(docSelect.value), { method: 'GET' });
+        if (!res.messages.length) add('assistant', docSelect.value ? 'Document loaded. Ask me anything about it.' : 'Hi, I am Pip! Ask me about any academic topic, or select a document above to chat about it.');
+        res.messages.forEach((m) => add(m.role, m.content, m.source_label));
+    } catch (e) { SL.toast(e.message, 'danger'); }
+}
+docSelect.onchange = () => { history.replaceState(null, '', docSelect.value ? '?doc=' + docSelect.value : location.pathname); loadHistory(); };
+form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const text = msg.value.trim(); if (!text) return;
+    msg.value = ''; add('user', text); document.getElementById('chips').innerHTML = '';
+    const typing = document.createElement('div'); typing.className = 'bubble assistant typing'; typing.innerHTML = '<span></span><span></span><span></span>';
+    log.appendChild(typing); log.scrollTop = log.scrollHeight; sendBtn.disabled = true;
+    try { const r = await SL.api('/api/chat', { body: { message: text, document_id: docSelect.value } }); typing.remove(); add('assistant', r.reply, r.source); }
+    catch (err) { typing.remove(); add('assistant', '**Could not get an answer.** ' + err.message); }
+    finally { sendBtn.disabled = false; msg.focus(); }
+});
+clearBtn.onclick = async () => {
+    if (!confirm('Clear this conversation?')) return;
+    try { await SL.api('/api/chat/clear', { body: { document_id: docSelect.value } }); loadHistory(); } catch (e) { SL.toast(e.message, 'danger'); }
+};
+loadHistory();
+</script>
+{% endblock %}

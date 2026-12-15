@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% block title %}Academics{% endblock %}
+{% block content %}
+<section class="welcome fade-in" style="background:var(--blue)">
+    <div>
+        <div class="date">Classes, exams and study stats</div>
+        <h1><span class="hl">Academics</span></h1>
+        <p class="sub">Attendance, exam preparation and how your studying is going.</p>
+        <div class="chips"><span class="chip peach"><i class="fa-solid fa-fire"></i> {{ streak.current }}-day streak</span><span class="chip mint"><i class="fa-solid fa-hourglass-half"></i> {{ weekly.total_done }}h studied this week</span></div>
+    </div>
+    <div class="pip-wrap float">{{ art('book', 'lg') }}</div>
+</section>
+
+<div class="grid g2 mb rise">
+    <section class="sticker taped">
+        <div class="card-head"><h5>Attendance</h5><a href="{{ url_for('studentlife.attendance') }}">Manage</a></div>
+        {% if subjects %}
+        <div class="row-flex" style="flex-wrap:nowrap;margin-bottom:1rem">
+            <div class="ring ring-lg {{ 'warn' if overall.status == 'low' }}" style="--pct:{{ overall.percentage }}%"><span>{{ overall.percentage|round|int }}%</span></div>
+            <div class="item-meta" style="color:var(--ink)!important">Overall<br>Target {{ target }}%{% if overall.status == 'low' and overall.possible %}<br><strong>Attend the next {{ overall.needed }} classes in a row to reach it.</strong>{% endif %}</div>
+        </div>
+        <div class="att-list" style="width:100%">
+            {% for s in subjects %}<div class="att-row">{{ subject_art(s.name, 'xs') }}<div class="grow"><div class="lab" style="display:flex;justify-content:space-between"><span>{{ s.name[:18] }}</span><span>{{ s.percentage|round|int }}%</span></div><div class="meter sm {{ 'peach' if s.status == 'low' }}"><span data-width="{{ s.percentage }}"></span></div></div></div>{% endfor %}
+        </div>
+        {% else %}<div class="empty-state">{{ art('clipboard', 'md') }}No subjects yet.<br><a href="{{ url_for('studentlife.attendance') }}">Add subjects</a></div>{% endif %}
+    </section>
+    <section class="sticker s-peach tilt-r">
+        <div class="card-head"><h5>Exam preparation</h5><a href="{{ url_for('studentlife.planner') }}">Planner</a></div>
+        {% for e in exams %}
+        <div class="exam-tag" style="display:block"><div class="row-flex" style="flex-wrap:nowrap"><div class="days">{{ e.days_left }}<small>days</small></div>
+            <div class="grow"><div class="item-title">{{ e.subject }}</div><div class="item-meta">{{ e.exam_date }}{% if e.readiness is not none %} · {{ e.done }} of {{ e.planned }} study sessions done{% else %} · no study sessions planned yet{% endif %}</div></div></div>
+            <div class="meter sm mint" style="margin-top:.5rem"><span data-width="{{ e.readiness or 0 }}"></span></div></div>
+        {% else %}<div class="empty-state">{{ art('calendar', 'md') }}No exams added.<br><a href="{{ url_for('studentlife.planner') }}">Add an exam date</a></div>{% endfor %}
+    </section>
+</div>
+
+<div class="grid g-7-5">
+    <section class="sticker">
+        <div class="card-head"><h5>Study statistics</h5><span class="item-meta">{{ weekly.total_done }}h done of {{ weekly.total_planned }}h planned</span></div>
+        {% set mx = [weekly.planned|max, weekly.done|max, 0.5]|max %}
+        <div class="week-chart">
+            {% for l in weekly.labels %}{% set i = loop.index0 %}
+            <div class="wk"><div class="bars">
+                <div class="b plan {{ 'zero' if not weekly.planned[i] }}" style="height:{{ (weekly.planned[i] / mx * 100)|round|int }}%;animation-delay:{{ i * 0.07 }}s" title="{{ weekly.planned[i] }}h planned"></div>
+                <div class="b done {{ 'zero' if not weekly.done[i] }}" style="height:{{ (weekly.done[i] / mx * 100)|round|int }}%;animation-delay:{{ i * 0.07 + 0.1 }}s" title="{{ weekly.done[i] }}h done"></div></div></div>
+            {% endfor %}
+        </div>
+        <div class="week-days">{% for l in weekly.labels %}<span>{{ l }}</span>{% endfor %}</div>
+        <div class="stat-row">
+            <div><strong>{{ learning.sessions_done }}</strong><small>sessions done</small></div>
+            <div><strong>{{ '%.1f'|format(learning.minutes_done / 60) }}h</strong><small>total study time</small></div>
+            <div><strong>{{ streak.current }}</strong><small>day streak</small></div>
+        </div>
+    </section>
+    <section class="sticker s-mint taped">
+        <div class="card-head"><h5>Academic progress</h5><a href="{{ url_for('learnmate.progress') }}">Full report</a></div>
+        <div class="row-flex" style="flex-wrap:nowrap;margin-bottom:1rem">
+            <div class="ring ring-lg mint" style="--pct:{{ learning.average or 0 }}%"><span>{{ (learning.average|round|int ~ '%') if learning.average is not none else '--' }}</span></div>
+            <div class="item-meta" style="color:var(--ink)!important">Quiz average<br>{{ learning.quizzes_taken }} quiz{{ 'zes' if learning.quizzes_taken != 1 }} taken</div>
+        </div>
+        {% if learning.weak_topics %}
+        <div class="item-meta" style="color:var(--ink)!important;margin-bottom:.4rem">Topics to revise</div>
+        <div class="row-flex">{% for t in learning.weak_topics[:5] %}<a class="suggest-chip" href="{{ url_for('learnmate.quiz', topic=t.topic) }}">{{ t.topic }} · {{ t.accuracy }}%</a>{% endfor %}</div>
+        {% elif learning.quizzes_taken %}<div class="item-meta" style="color:var(--ink)!important">No weak topics. Keep it up!</div>
+        {% else %}<div class="empty-state">{{ art('trophy', 'sm') }}Take a quiz to see your progress.<br><a href="{{ url_for('learnmate.quiz') }}">Open quizzes</a></div>{% endif %}
+    </section>
+</div>
+{% endblock %}

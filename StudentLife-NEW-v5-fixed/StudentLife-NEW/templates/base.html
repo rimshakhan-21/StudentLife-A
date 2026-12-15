@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>{% block title %}StudentLife AI{% endblock %} | StudentLife AI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Fredoka:wght@500;600&family=Nunito:wght@600;700;800&display=swap" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/style.css') }}" rel="stylesheet">
+<script>
+(function () {
+    try {
+        var T = ['lavender', 'ocean', 'sunset', 'forest', 'berry', 'sunny', 'midnight'];
+        var t = localStorage.getItem('slTheme') || 'lavender';
+        if (localStorage.getItem('slShuffle') === '1') {
+            var others = T.filter(function (x) { return x !== t; });
+            t = others[Math.floor(Math.random() * others.length)];
+            localStorage.setItem('slTheme', t);
+        }
+        document.documentElement.setAttribute('data-theme', t);
+    } catch (e) {}
+})();
+</script>
+</head>
+<body>
+{% block shell %}
+{% set cur = nav_sections|selectattr('active')|first %}
+<aside class="dock sidebar-dock" id="sidebar" aria-label="Main navigation">
+    <a class="logo" href="{{ url_for('studentlife.dashboard') }}" title="StudentLife AI">{{ pip('happy', 'xs') }}</a>
+    <nav>
+        {% for sec in nav_sections %}
+        <a class="dk {{ 'on' if sec.active }}" data-s="{{ sec.id }}" href="{{ sec.url }}" aria-label="{{ sec.label }}"><i class="fa-solid {{ sec.icon }}"></i><span class="tip">{{ sec.label }}</span></a>
+        {% endfor %}
+    </nav>
+    <div class="sep"></div>
+    <form class="out-wrap" method="post" action="{{ url_for('auth.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button class="dk out" type="submit" aria-label="Log out"><i class="fa-solid fa-right-from-bracket"></i><span class="tip">Log out</span></button>
+    </form>
+</aside>
+
+<div class="doodles" aria-hidden="true">
+    <span class="d" style="left:12%;top:18%;width:46px">{{ art('star') }}</span>
+    <span class="d hide-m" style="right:6%;top:12%;width:120px">{{ art('cloud') }}</span>
+    <span class="d" style="right:3%;top:46%;width:90px">{{ art('flask') }}</span>
+    <span class="d hide-m" style="left:7%;bottom:8%;width:110px">{{ art('book') }}</span>
+    <span class="d" style="right:12%;bottom:6%;width:100px">{{ art('pencil') }}</span>
+    <span class="d hide-m" style="left:46%;top:3%;width:80px">{{ art('squiggle') }}</span>
+    <span class="d hide-m" style="left:30%;bottom:3%;width:70px">{{ art('bulb') }}</span>
+    <span class="d" style="right:30%;bottom:18%;width:38px">{{ art('star') }}</span>
+</div>
+<div class="stage">
+<div class="wrap">
+    <div class="topline">
+        <div class="crumb" {% if cur %}style="--bgc: var(--{{ {'home':'lav-d','myday':'peach','academics':'blue','buddy':'mint','space':'pink'}[cur.id] }})"{% endif %}><span class="dot"></span>{{ cur.label if cur else 'StudentLife AI' }}</div>
+        <div class="spacer"></div>
+        <form class="search" action="{{ url_for('studentlife.tasks') }}" method="get" role="search">
+            <i class="fa-solid fa-magnifying-glass"></i><input name="q" placeholder="Search my tasks" aria-label="Search tasks" maxlength="100">
+        </form>
+        <div class="theme-wrap">
+            <button class="round-btn" id="themeBtn" type="button" aria-label="Change colour palette" aria-expanded="false" title="Change colour palette"><i class="fa-solid fa-palette"></i></button>
+            <div class="theme-pop" id="themePop" role="dialog" aria-label="Colour palettes">
+                <h6>Pick a palette</h6>
+                <div id="themeList"></div>
+                <button class="btn btn-sm btn-lav th-shuffle" id="themeShuffle" type="button"><i class="fa-solid fa-shuffle"></i> Surprise me</button>
+                <label class="th-auto"><input type="checkbox" id="themeAuto"> New palette every time I open the app</label>
+            </div>
+        </div>
+        <a class="round-btn" href="{{ url_for('studentlife.reminders') }}" aria-label="Due reminders" title="Due reminders"><i class="fa-solid fa-bell"></i><span class="bell-badge" id="bellCount" style="display:none">0</span></a>
+        <a class="round-btn me" href="{{ url_for('studentlife.profile') }}" aria-label="My profile" title="{{ g.user.name }}">{{ g.user.name[:1]|upper }}</a>
+    </div>
+
+    {% if cur and cur.children %}
+    <nav class="subnav" aria-label="{{ cur.label }} pages">
+        {% if cur.id != 'home' %}<a class="{{ 'on' if cur.landing_active }}" href="{{ cur.url }}"><i class="fa-solid {{ cur.icon }}"></i>Overview</a>{% endif %}
+        {% for endpoint, label, icon in cur.children %}<a class="{{ 'on' if request.endpoint == endpoint }}" href="{{ url_for(endpoint) }}"><i class="fa-solid {{ icon }}"></i>{{ label }}</a>{% endfor %}
+    </nav>
+    {% endif %}
+
+    {% if not ai_ready %}
+    <div class="flash danger"><i class="fa-solid fa-key"></i><div>No AI API key found. AI features are disabled until you add <code>GEMINI_API_KEY</code> to your <code>.env</code> file and restart. Everything else works normally.</div></div>
+    {% endif %}
+    {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for category, message in messages %}
+        <div class="flash {{ category }}" role="alert" {% if 'badge' in message|lower or 'well done' in message|lower or 'nice work' in message|lower %}data-cheer="1"{% endif %}>
+            {% if category == 'success' %}<span class="flash-pip">{{ pip('cheer', 'xs') }}</span>{% else %}<i class="fa-solid fa-circle-exclamation"></i>{% endif %}<div>{{ message }}</div></div>
+        {% endfor %}
+    {% endwith %}
+
+    <main class="content-wrap">{% block content %}{% endblock %}</main>
+</div>
+</div>
+
+<button class="fab" id="assistantFab" aria-label="Ask Pip, the AI assistant" title="Ask Pip"><span class="hi">Ask Pip!</span>{{ pip('happy', 'xs') }}</button>
+<section class="assistant-panel" id="assistantPanel" aria-label="StudentLife AI assistant">
+    <div class="assistant-head">
+        {{ pip('happy', 'xs') }}
+        <div class="grow"><strong>Pip, your study buddy</strong><br><small>Knows your real tasks, classes and budget</small></div>
+        <button class="btn-ghost" id="assistantClear" title="Clear conversation" aria-label="Clear conversation"><i class="fa-regular fa-trash-can"></i></button>
+        <button class="btn-ghost" id="assistantClose" aria-label="Close"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="assistant-log" id="assistantLog"></div>
+    <form class="assistant-form" id="assistantForm">
+        <input class="form-control" id="assistantInput" maxlength="1500" placeholder="Ask about your day, deadlines, budget..." autocomplete="off" aria-label="Message">
+        <button class="btn btn-primary" type="submit" aria-label="Send"><i class="fa-solid fa-paper-plane"></i></button>
+    </form>
+</section>
+<div class="toast-zone" id="toastZone"></div>
+{% endblock %}
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="{{ url_for('static', filename='js/script.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

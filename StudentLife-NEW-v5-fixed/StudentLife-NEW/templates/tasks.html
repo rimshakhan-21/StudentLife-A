@@ -1,0 +1,103 @@
+{% extends 'base.html' %}
+{% block title %}Tasks & Assignments{% endblock %}
+{% macro task_fields() %}
+    <div class="mb-3"><label class="form-label">Title</label><input class="form-control" name="title" maxlength="150" required></div>
+    <div class="row g-3 mb-3">
+        <div class="col-sm-6"><label class="form-label">Subject</label><input class="form-control" name="subject" list="subjectList" maxlength="80" placeholder="e.g. DBMS"></div>
+        <div class="col-sm-6"><label class="form-label">Priority</label>
+            <select class="form-select" name="priority">{% for p in priorities %}<option value="{{ p }}" {{ 'selected' if p == 'medium' }}>{{ p|capitalize }}</option>{% endfor %}</select></div>
+    </div>
+    <div class="mb-3"><label class="form-label">Deadline</label><input class="form-control" type="date" name="deadline" required></div>
+    <div class="mb-1"><label class="form-label">Description</label><textarea class="form-control" name="description" rows="3" maxlength="1000"></textarea></div>
+{% endmacro %}
+{% block content %}
+<div class="page-title">
+    <div class="t">{{ art('checklist', 'sm') }}<div><h1>My Tasks</h1><p>Tick things off and watch your list shrink.</p></div></div>
+    <div class="actions">
+        <button class="btn btn-secondary" id="adviceBtn"><i class="fa-solid fa-wand-magic-sparkles"></i> Ask Pip what to do first</button>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addModal"><i class="fa-solid fa-plus"></i> New task</button>
+    </div>
+</div>
+<datalist id="subjectList">{% for s in subjects %}<option value="{{ s }}">{% endfor %}</datalist>
+
+<div class="count-row">
+    <div class="cnt-chip" style="--c:var(--blue)"><span class="ic"><i class="fa-solid fa-hourglass-half"></i></span><div><b>{{ counts.pending }}</b><small>To do</small></div></div>
+    <div class="cnt-chip" style="--c:var(--mint)"><span class="ic"><i class="fa-solid fa-check"></i></span><div><b>{{ counts.completed }}</b><small>Done</small></div></div>
+    <div class="cnt-chip" style="--c:var(--pink)"><span class="ic"><i class="fa-solid fa-triangle-exclamation"></i></span><div><b>{{ counts.overdue }}</b><small>Overdue</small></div></div>
+    <div class="cnt-chip" style="--c:var(--peach)"><span class="ic"><i class="fa-solid fa-clock"></i></span><div><b>{{ counts.due_soon }}</b><small>Due in 3 days</small></div></div>
+</div>
+
+<div class="sticker s-mint mb" id="advicePanel" style="display:none"><div class="pip-says">{{ pip('think', 'sm') }}<div class="grow"><h5>Pip's task plan</h5><div id="adviceBody"></div></div></div></div>
+
+<div class="grid g-8-4">
+    <div>
+        <form class="filter-bar" method="get">
+            <input class="form-control" name="q" value="{{ filters.q }}" placeholder="Search" aria-label="Search" style="min-width:160px">
+            <select class="form-select" name="subject" aria-label="Subject"><option value="">All subjects</option>{% for s in subjects %}<option {{ 'selected' if s == filters.subject }}>{{ s }}</option>{% endfor %}</select>
+            <select class="form-select" name="priority" aria-label="Priority"><option value="">Any priority</option>{% for p in priorities %}<option value="{{ p }}" {{ 'selected' if p == filters.priority }}>{{ p|capitalize }}</option>{% endfor %}</select>
+            <select class="form-select" name="status" aria-label="Status"><option value="">All status</option>{% for s in ['pending', 'completed', 'overdue'] %}<option value="{{ s }}" {{ 'selected' if s == filters.status }}>{{ s|capitalize }}</option>{% endfor %}</select>
+            <button class="btn btn-secondary btn-sm" type="submit">Filter</button><a class="btn btn-sm" href="{{ url_for('studentlife.tasks') }}" title="Reset" aria-label="Reset filters"><i class="fa-solid fa-xmark"></i></a>
+        </form>
+        <div class="checks">
+            {% for t in tasks %}
+            <div class="task">
+                <form method="post" action="{{ url_for('studentlife.task_toggle', task_id=t.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button class="chk {{ 'on' if t.status == 'completed' }}" title="{{ 'Mark pending' if t.status == 'completed' else 'Mark completed' }}" aria-label="Toggle completed"><i class="fa-solid fa-check"></i></button></form>
+                <span class="prio {{ t.priority }}" title="{{ t.priority|capitalize }} priority"></span>
+                <span class="subj">{{ subject_art(t.subject, 'xs') }}</span>
+                <div class="grow">
+                    <div class="item-title {{ 'done' if t.status == 'completed' }}">{{ t.title }}</div>
+                    <div class="item-meta">{{ t.subject or 'General' }} · due {{ t.deadline }}{% if t.status == 'pending' %} ({{ 'overdue by ' ~ (-t.days_left) ~ ' day(s)' if t.overdue else 'today' if t.days_left == 0 else 'in ' ~ t.days_left ~ ' day(s)' }}){% endif %}</div>
+                    {% if t.description %}<div class="item-meta">{{ t.description }}</div>{% endif %}
+                </div>
+                <div class="text-end"><span class="pill pill-{{ t.priority }}">{{ t.priority|capitalize }}</span>{% if t.overdue %}<div><span class="pill pill-high"><i class="fa-solid fa-triangle-exclamation"></i> Overdue</span></div>{% endif %}</div>
+                <div class="row-actions">
+                    <button class="btn-ghost" aria-label="Edit task" data-edit="#editModal" data-action="{{ url_for('studentlife.task_edit', task_id=t.id) }}" data-values='{{ {"title": t.title, "subject": t.subject, "description": t.description, "deadline": t.deadline, "priority": t.priority}|tojson }}'><i class="fa-solid fa-pen"></i></button>
+                    <form method="post" action="{{ url_for('studentlife.task_delete', task_id=t.id) }}" data-confirm="Delete this task?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-ghost" aria-label="Delete task"><i class="fa-solid fa-trash"></i></button></form>
+                </div>
+            </div>
+            {% else %}<div class="empty-state">{{ art('checklist', 'md') }}No tasks match. Click <strong>New task</strong> to add one.</div>{% endfor %}
+        </div>
+    </div>
+    <div class="stack">
+        <div class="sticker s-peach taped tilt-r">
+            <h5>Coming up</h5>
+            {% if upcoming %}<ul class="timeline">{% for t in upcoming %}
+                <li class="tl {{ 'soon' if t.days_left <= 2 }}"><span class="node"><i class="fa-solid fa-flag"></i></span><div class="when">{{ 'today' if t.days_left == 0 else 'in ' ~ t.days_left ~ ' day' ~ ('s' if t.days_left != 1) }}</div><div class="item-title">{{ t.title }}</div><div class="item-meta">{{ t.deadline }}</div></li>{% endfor %}</ul>
+            {% else %}<div class="empty-state">No upcoming deadlines.</div>{% endif %}
+        </div>
+        <div class="note-pin"><i class="fa-solid fa-thumbtack"></i> The colour bar shows priority: <strong>pink</strong> is high, <strong>orange</strong> is medium and <strong>green</strong> is low.</div>
+    </div>
+</div>
+
+<div class="modal fade" id="addModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="{{ url_for('studentlife.task_add') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Add Task</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">{{ task_fields() }}</div>
+    <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary">Save Task</button></div>
+</form></div></div>
+<div class="modal fade" id="editModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Edit Task</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">{{ task_fields() }}</div>
+    <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button><button class="btn btn-primary">Update Task</button></div>
+</form></div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('adviceBtn').onclick = async function () {
+    SL.busy(this, true, 'Analyzing...');
+    const panel = document.getElementById('advicePanel'), body = document.getElementById('adviceBody');
+    try {
+        const { data: d } = await SL.api('/api/ai/tasks-advice');
+        let html = `<p>${SL.esc(d.summary)}</p><div class="card-soft mb-3"><strong><i class="fa-solid fa-bullseye"></i> Do this first: ${SL.esc(d.do_first.title)}</strong><div class="item-meta">${SL.esc(d.do_first.reason)}</div></div>`;
+        if (d.urgent.length) html += '<strong>Urgent</strong>' + SL.list(d.urgent);
+        if (d.schedule.length) html += '<strong class="d-block mt-3">Suggested schedule for today</strong>' + d.schedule.map((b) => `<div class="session"><div class="time">${SL.esc(b.time)}</div><div>${SL.esc(b.task)}<div class="item-meta">${SL.esc(b.note)}</div></div></div>`).join('');
+        if (d.warnings.length) html += '<strong class="d-block mt-3"><i class="fa-solid fa-triangle-exclamation"></i> Deadline warnings</strong>' + SL.list(d.warnings);
+        body.innerHTML = html; panel.style.display = 'block'; panel.scrollIntoView({ behavior: 'smooth' });
+    } catch (e) { SL.toast(e.message, 'danger', 9000); }
+    finally { SL.busy(this, false); }
+};
+</script>
+{% endblock %}

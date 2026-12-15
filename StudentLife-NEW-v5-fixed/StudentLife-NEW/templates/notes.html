@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+{% block title %}Notes Generator{% endblock %}
+{% block content %}
+<div class="page-title">
+    <div class="t">{{ art('notebook', 'sm') }}<div><h1>My Notebook</h1><p>Turn a PDF or any topic into notes in the style you need.</p></div></div>
+</div>
+<div class="grid g-4-8">
+    <div class="stack">
+        <section class="sticker s-peach taped">
+            <h5>New notes</h5>
+            <form id="noteForm">
+                <div class="btn-group w-100 mb-3" role="group" aria-label="Source">
+                    <input type="radio" class="btn-check" name="src" id="srcDoc" value="doc" checked><label class="btn btn-sm" for="srcDoc">From PDF</label>
+                    <input type="radio" class="btn-check" name="src" id="srcText" value="text"><label class="btn btn-sm" for="srcText">Topic or text</label>
+                </div>
+                <div id="docBox" class="mb-3">
+                    <label class="form-label" for="docSelect">Document</label>
+                    <select class="form-select" id="docSelect">{% for d in documents %}<option value="{{ d.id }}">{{ d.original_name }}</option>{% else %}<option value="">No documents uploaded</option>{% endfor %}</select>
+                    {% if not documents %}<div class="item-meta mt-1" style="color:var(--ink)!important"><a href="{{ url_for('learnmate.pdf_analyzer') }}">Upload a PDF</a> first.</div>{% endif %}
+                </div>
+                <div id="textBox" class="mb-3" style="display:none">
+                    <label class="form-label" for="noteText">Paste text, or type a topic</label>
+                    <textarea class="form-control" id="noteText" rows="5" maxlength="20000" placeholder="A short topic (e.g. Normalization in DBMS) uses general knowledge. Longer text is used as the only source."></textarea>
+                </div>
+                <label class="form-label" for="styleSelect">Note style</label>
+                <select class="form-select mb-3" id="styleSelect">{% for key, (label, _) in styles.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+                <button class="btn btn-primary w-100" id="genBtn" type="submit"><i class="fa-solid fa-wand-magic-sparkles"></i> Write my notes</button>
+            </form>
+        </section>
+        <section>
+            <h5 class="scribble" style="font-size:1.6rem">Saved notes</h5>
+            {% for n in saved %}
+            <div class="index-card note-item" role="button" tabindex="0" data-id="{{ n.id }}">
+                <i class="fa-solid fa-bookmark" style="color:var(--lav-d)"></i>
+                <div class="grow"><div class="item-title">{{ n.title }}</div><div class="item-meta">{{ styles[n.style][0] }} · {{ n.created_at }}</div></div>
+                <form method="post" action="{{ url_for('learnmate.note_delete', note_id=n.id) }}" data-confirm="Delete these notes?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-ghost" aria-label="Delete notes"><i class="fa-solid fa-trash"></i></button></form>
+            </div>
+            {% else %}<div class="sticker"><div class="empty-state">{{ art('book', 'md') }}Generated notes are saved here automatically.</div></div>{% endfor %}
+        </section>
+    </div>
+    <div>
+        <div id="notePane" style="display:none">
+            <div class="row-flex mb" style="justify-content:space-between">
+                <span class="pill pill-medium" id="noteStyle" style="font-size:.9rem"></span>
+                <div class="row-flex">
+                    <button class="btn btn-secondary btn-sm" id="copyBtn"><i class="fa-regular fa-copy"></i> Copy</button>
+                    <a class="btn btn-primary btn-sm" id="pdfBtn"><i class="fa-solid fa-file-arrow-down"></i> PDF</a>
+                    <div class="input-group input-group-sm" style="width:auto;flex-wrap:nowrap;gap:.4rem">
+                        <select class="form-select form-select-sm" id="regenStyle" aria-label="Regenerate style" style="border-radius:999px">{% for key, (label, _) in styles.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+                        <button class="btn btn-sm" id="regenBtn"><i class="fa-solid fa-rotate"></i> Redo</button>
+                    </div>
+                </div>
+            </div>
+            <article class="notebook md" id="noteBody"></article>
+        </div>
+        <div id="noteEmpty" class="notebook" style="display:flex;align-items:center;justify-content:center"><div class="empty-state">{{ art('notebook', 'lg') }}Your notes will appear on this page.</div></div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let current = null;
+const params = new URLSearchParams(location.search);
+document.querySelectorAll('input[name=src]').forEach((r) => r.addEventListener('change', () => {
+    docBox.style.display = srcDoc.checked ? '' : 'none';
+    textBox.style.display = srcDoc.checked ? 'none' : '';
+}));
+if (params.get('doc') && [...docSelect.options].some((o) => o.value === params.get('doc'))) docSelect.value = params.get('doc');
+
+function show(n) {
+    current = n;
+    noteStyle.textContent = n.style_label;
+    noteBody.innerHTML = SL.md(n.content);
+    pdfBtn.href = '/learnmate/notes/' + n.id + '/download';
+    regenStyle.value = n.style;
+    notePane.style.display = 'block'; noteEmpty.style.display = 'none'; notePane.classList.remove('fade-in'); void notePane.offsetWidth; notePane.classList.add('fade-in');
+    document.querySelectorAll('.note-item').forEach((el) => el.style.background = el.dataset.id == n.id ? 'var(--lav)' : '');
+}
+async function load(id) { try { show(await SL.api('/api/notes/' + id, { method: 'GET' })); } catch (e) { SL.toast(e.message, 'danger'); } }
+
+noteForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = { style: styleSelect.value };
+    if (srcDoc.checked) { if (!docSelect.value) return SL.toast('Upload and select a PDF first.', 'danger'); body.document_id = docSelect.value; }
+    else { if (noteText.value.trim().length < 3) return SL.toast('Enter a topic or paste some text.', 'danger'); body.text = noteText.value; }
+    SL.busy(genBtn, true, 'Writing your notes...');
+    try { const n = await SL.api('/api/notes/generate', { body }); show(n); SL.toast('Notes generated and saved.'); setTimeout(() => history.replaceState(null, '', '?note=' + n.id), 0); }
+    catch (err) { SL.toast(err.message, 'danger', 10000); }
+    finally { SL.busy(genBtn, false); }
+});
+regenBtn.onclick = async () => {
+    SL.busy(regenBtn, true, 'Working...');
+    try { show(await SL.api(`/api/notes/${current.id}/regenerate`, { body: { style: regenStyle.value } })); SL.toast('New version saved.'); }
+    catch (err) { SL.toast(err.message, 'danger', 10000); }
+    finally { SL.busy(regenBtn, false); }
+};
+copyBtn.onclick = async () => {
+    try { await navigator.clipboard.writeText(current.content); }
+    catch (e) { const t = document.createElement('textarea'); t.value = current.content; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+    SL.toast('Notes copied to clipboard.');
+};
+document.querySelectorAll('.note-item').forEach((el) => {
+    el.addEventListener('click', (e) => { if (!e.target.closest('form')) load(el.dataset.id); });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') load(el.dataset.id); });
+});
+if (params.get('note')) load(params.get('note'));
+</script>
+{% endblock %}

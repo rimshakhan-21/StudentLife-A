@@ -1,0 +1,157 @@
+{% extends 'base.html' %}
+{% block title %}Study Planner{% endblock %}
+{% macro session_fields() %}
+    <div class="row g-3">
+        <div class="col-6"><label class="form-label">Date</label><input class="form-control" type="date" name="session_date" required></div>
+        <div class="col-6"><label class="form-label">Start time</label><input class="form-control" type="time" name="start_time" value="09:00" required></div>
+        <div class="col-12"><label class="form-label">Subject</label><input class="form-control" name="subject" list="plannerSubjects" maxlength="80" required></div>
+        <div class="col-12"><label class="form-label">Topic</label><input class="form-control" name="topic" maxlength="120"></div>
+        <div class="col-6"><label class="form-label">Duration (min)</label><input class="form-control" type="number" name="duration_min" min="5" max="240" value="45" required></div>
+        <div class="col-6"><label class="form-label">Type</label><select class="form-select" name="kind"><option value="study">Study</option><option value="revision">Revision</option><option value="break">Break</option></select></div>
+    </div>
+{% endmacro %}
+{% block content %}
+<div class="page-title">
+    <div class="t">{{ art('calendar', 'sm') }}<div><h1>Study Planner</h1><p>A timetable that respects your exams, subjects and free hours.</p></div></div>
+    <div class="actions"><button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addSession"><i class="fa-solid fa-plus"></i> Add session</button></div>
+</div>
+<datalist id="plannerSubjects">{% for s in subjects %}<option value="{{ s.name }}">{% endfor %}</datalist>
+
+{% if missed %}
+<section class="sticker s-peach mb">
+    <div class="card-head"><h5><span class="card-title-icon" style="background:#fff"><i class="fa-solid fa-rotate-left"></i></span> Missed sessions ({{ missed|length }})</h5>
+        <button class="btn btn-sm" id="reorgBtn"><i class="fa-solid fa-wand-magic-sparkles"></i> Let Pip reschedule</button></div>
+    {% for s in missed %}
+    <div class="item-row">
+        <div class="grow"><div class="item-title">{{ s.subject }}{% if s.topic %} · {{ s.topic }}{% endif %}</div><div class="item-meta" style="color:var(--ink)!important">{{ s.session_date }} {{ s.start_time }} · {{ s.duration_min }} min</div></div>
+        <form method="post" action="{{ url_for('studentlife.session_toggle', session_id=s.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-ghost good" title="Mark done" aria-label="Mark done"><i class="fa-solid fa-check"></i></button></form>
+        <form method="post" action="{{ url_for('studentlife.session_delete', session_id=s.id) }}" data-confirm="Delete this session?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-ghost" aria-label="Delete"><i class="fa-solid fa-trash"></i></button></form>
+    </div>
+    {% endfor %}
+</section>
+{% endif %}
+
+<div class="row-flex mb" style="justify-content:space-between">
+    <div class="tabs">{% for key, label in [('today', 'Today'), ('week', 'This week'), ('all', 'All upcoming')] %}<a class="{{ 'on' if view == key }}" href="{{ url_for('studentlife.planner', range=key) }}">{{ label }}</a>{% endfor %}</div>
+    <span class="chip mint"><i class="fa-solid fa-hourglass-half"></i> This week: {{ hours.done_hours }}h done of {{ hours.planned_hours }}h</span>
+</div>
+
+{% if grouped %}
+<div class="board mb">
+    {% for day, sessions in grouped.items() %}
+    <div class="daycol {{ 'today' if day == today }}">
+        <header><span>{{ day }}</span>{% if day == today %}<span class="pill pill-plain">Today</span>{% endif %}</header>
+        <div class="body">
+            {% for s in sessions %}
+            <div class="slot {{ s.kind }} {{ 'done' if s.completed }}">
+                <div class="tm"><i class="fa-regular fa-clock"></i> {{ s.start_time }} · {{ s.duration_min }} min</div>
+                <div class="nm">{{ s.subject }}{% if s.topic %}<span class="item-meta" style="color:var(--ink)!important"> · {{ s.topic }}</span>{% endif %}</div>
+                <div class="sa">
+                    {% if s.kind != 'break' %}<form method="post" action="{{ url_for('studentlife.session_toggle', session_id=s.id) }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-ghost good" title="{{ 'Mark not done' if s.completed else 'Mark done' }}" aria-label="Toggle done"><i class="{{ 'fa-solid fa-circle-check' if s.completed else 'fa-regular fa-circle' }}"></i></button></form>{% endif %}
+                    <button class="btn-ghost" aria-label="Edit" data-edit="#editSession" data-action="{{ url_for('studentlife.session_edit', session_id=s.id) }}" data-values='{{ {"session_date": s.session_date, "start_time": s.start_time, "duration_min": s.duration_min, "subject": s.subject, "topic": s.topic, "kind": s.kind}|tojson }}'><i class="fa-solid fa-pen"></i></button>
+                    <form method="post" action="{{ url_for('studentlife.session_delete', session_id=s.id) }}" data-confirm="Delete this session?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-ghost" aria-label="Delete"><i class="fa-solid fa-trash"></i></button></form>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endfor %}
+</div>
+<div class="legend mb"><span><i style="background:var(--blue)"></i>Study</span><span><i style="background:var(--peach)"></i>Revision</span><span><i style="background:var(--mint)"></i>Break</span></div>
+{% else %}
+<section class="sticker mb"><div class="empty-state">{{ art('calendar', 'lg') }}No sessions in this range. Let Pip build a timetable below, or add a session yourself.</div></section>
+{% endif %}
+
+<div class="grid g-7-5">
+    <section class="sticker s-mint">
+        <h5><span class="card-title-icon" style="background:#fff"><i class="fa-solid fa-wand-magic-sparkles"></i></span> Build my timetable</h5>
+        {% if subjects %}
+        <form id="genForm">
+            {% for s in subjects %}
+            <div class="index-card" style="cursor:default;flex-wrap:wrap;background:#fff">
+                <div class="form-check mb-0"><input class="form-check-input subj" type="checkbox" id="sub{{ s.id }}" value="{{ s.id }}" checked><label class="form-check-label" for="sub{{ s.id }}"><strong>{{ s.name }}</strong> <span class="item-meta">({{ s.difficulty }})</span></label></div>
+                <input class="form-control form-control-sm topics" data-for="{{ s.id }}" placeholder="Topics (comma separated, optional)" maxlength="200" aria-label="Topics for {{ s.name }}">
+            </div>
+            {% endfor %}
+            <div class="grid g2" style="gap:.7rem;margin-top:.8rem">
+                <div><label class="form-label" for="genHours">Study hours / day</label><input class="form-control" id="genHours" type="number" step="0.5" min="0.5" max="12" value="3"></div>
+                <div><label class="form-label" for="genDays">Plan length</label><select class="form-select" id="genDays"><option value="1">Daily (1 day)</option><option value="7" selected>Weekly (7 days)</option><option value="14">Two weeks</option></select></div>
+                <div><label class="form-label" for="genStart">Start date</label><input class="form-control" id="genStart" type="date" value="{{ today }}"></div>
+                <div><label class="form-label" for="genNote">Anything else? (optional)</label><input class="form-control" id="genNote" maxlength="300" placeholder="e.g. I study best in the evening"></div>
+            </div>
+            <button class="btn btn-primary w-100" style="margin-top:1rem" type="submit" id="genBtn"><i class="fa-solid fa-wand-magic-sparkles"></i> Generate timetable</button>
+        </form>
+        {% else %}
+        <div class="empty-state">{{ art('book', 'md') }}Add your subjects first, then come back to generate a plan.<br><a class="btn btn-sm" href="{{ url_for('studentlife.attendance') }}">Add subjects</a></div>
+        {% endif %}
+    </section>
+    <div class="stack">
+        <section class="sticker s-blue taped">
+            <h5>Exam dates</h5>
+            <form method="post" action="{{ url_for('studentlife.exam_add') }}" class="row-flex" style="margin-bottom:.9rem;gap:.5rem">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input class="form-control grow" name="subject" list="plannerSubjects" placeholder="Subject" maxlength="80" required aria-label="Exam subject" style="min-width:110px">
+                <input class="form-control grow" type="date" name="exam_date" min="{{ today }}" required aria-label="Exam date" style="min-width:130px">
+                <button class="btn btn-primary btn-sm" aria-label="Add exam"><i class="fa-solid fa-plus"></i></button>
+            </form>
+            {% for e in exams %}
+            <div class="exam-tag"><div class="days">{{ e.days_left }}<small>days</small></div><div class="grow"><div class="item-title">{{ e.subject }}</div><div class="item-meta">{{ e.exam_date }}</div></div>
+                <form method="post" action="{{ url_for('studentlife.exam_delete', exam_id=e.id) }}" data-confirm="Remove this exam?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-ghost" aria-label="Remove exam"><i class="fa-solid fa-xmark"></i></button></form></div>
+            {% else %}<div class="item-meta" style="color:var(--ink)!important">No exams added yet.</div>{% endfor %}
+        </section>
+        {% if plans %}
+        <section class="sticker">
+            <h5>Saved plans and goals</h5>
+            {% for p in plans %}
+            <div class="exam"><div class="row-flex" style="justify-content:space-between"><strong>{{ p.title }}</strong>
+                <form method="post" action="{{ url_for('studentlife.plan_delete', plan_id=p.id) }}" data-confirm="Delete this plan and all its sessions?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-ghost" aria-label="Delete plan"><i class="fa-solid fa-trash"></i></button></form></div>
+                <div class="item-meta">{{ p.summary }}</div>
+                {% if p.goals %}<ul class="mb-0 mt-1">{% for g in p.goals %}<li class="item-meta">{{ g }}</li>{% endfor %}</ul>{% endif %}</div>
+            {% endfor %}
+        </section>
+        {% endif %}
+    </div>
+</div>
+
+<div class="modal fade" id="addSession" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="{{ url_for('studentlife.session_add') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Add Study Session</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">{{ session_fields() }}</div>
+    <div class="modal-footer"><button class="btn btn-primary">Add</button></div>
+</form></div></div>
+<div class="modal fade" id="editSession" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Edit Session</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">{{ session_fields() }}</div>
+    <div class="modal-footer"><button class="btn btn-primary">Save</button></div>
+</form></div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelector('#addSession input[name=session_date]').value = '{{ today }}';
+const gen = document.getElementById('genForm');
+if (gen) gen.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const subjects = [...gen.querySelectorAll('.subj:checked')].map((c) => ({ id: c.value, topics: gen.querySelector(`.topics[data-for="${c.value}"]`).value }));
+    if (!subjects.length) return SL.toast('Select at least one subject.', 'danger');
+    const btn = document.getElementById('genBtn');
+    SL.busy(btn, true, 'Building your timetable...');
+    try {
+        const res = await SL.api('/api/planner/generate', { body: {
+            subjects, hours: genHours.value, days: genDays.value, start_date: genStart.value, note: genNote.value } });
+        SL.toast(`Plan created with ${res.data.sessions} sessions.`);
+        setTimeout(() => location.href = '{{ url_for("studentlife.planner") }}?range=' + (genDays.value === '1' ? 'today' : 'week'), 700);
+    } catch (err) { SL.toast(err.message, 'danger', 10000); SL.busy(btn, false); }
+});
+const reorg = document.getElementById('reorgBtn');
+if (reorg) reorg.onclick = async () => {
+    SL.busy(reorg, true, 'Rescheduling...');
+    try {
+        const res = await SL.api('/api/planner/reorganize', { body: { hours: document.getElementById('genHours')?.value || 3 } });
+        SL.toast(`Rescheduled ${res.data.moved} missed session(s).`);
+        setTimeout(() => location.reload(), 700);
+    } catch (err) { SL.toast(err.message, 'danger', 10000); SL.busy(reorg, false); }
+};
+</script>
+{% endblock %}

@@ -1,0 +1,65 @@
+{% extends 'base.html' %}
+{% block title %}My Day{% endblock %}
+{% block content %}
+<section class="welcome fade-in" style="background:var(--peach)">
+    <div>
+        <div class="date">{{ today_label if today_label else today_date }}</div>
+        <h1>My <span class="hl">day</span></h1>
+        <p class="sub">Everything for today in one place, plus what's coming next.</p>
+        <div class="chips">
+            <a class="chip" href="{{ url_for('studentlife.tasks') }}"><i class="fa-solid fa-list-check"></i> Tasks</a>
+            <a class="chip" href="{{ url_for('studentlife.reminders') }}"><i class="fa-solid fa-bell"></i> Reminders</a>
+            <a class="chip" href="{{ url_for('studentlife.planner') }}"><i class="fa-solid fa-calendar-days"></i> Planner</a>
+        </div>
+    </div>
+    <div class="pip-wrap float">{{ art('calendar', 'lg') }}</div>
+</section>
+
+<div class="grid g3 mb rise">
+    <section class="notebook-card" style="padding-right:1rem">
+        <h5>To do today</h5>
+        {% for t in today.tasks[:6] %}
+        <div class="todo" style="height:auto;min-height:37px;padding:2px 0">
+            <form method="post" action="{{ url_for('studentlife.task_toggle', task_id=t.id) }}" style="margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ url_for('studentlife.my_day') }}">
+                <button class="chk" style="width:26px;height:26px;border-radius:8px;font-size:.75rem" aria-label="Mark completed" title="Mark completed"><i class="fa-solid fa-check"></i></button></form>
+            <span class="lbl grow" style="line-height:1.2">{{ t.title }}<br><small style="margin:0;padding:0;background:none;font-weight:700">{{ t.subject or 'General' }} · {{ 'overdue' if t.overdue else 'due today' }}</small></span>
+        </div>
+        {% else %}<div class="empty-state" style="padding-top:.5rem">{{ art('checklist', 'sm') }}Nothing due today. Enjoy it!</div>{% endfor %}
+    </section>
+
+    <section class="sticker s-blue taped">
+        <div class="card-head"><h5>Study sessions</h5><a href="{{ url_for('studentlife.planner') }}">Planner</a></div>
+        {% for s in today.sessions if s.kind != 'break' %}
+        <div class="slot {{ s.kind }} {{ 'done' if s.completed }}" style="margin-bottom:.6rem;background:#fff">
+            <div class="row-flex" style="flex-wrap:nowrap">
+                <form method="post" action="{{ url_for('studentlife.session_toggle', session_id=s.id) }}" style="margin:0"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ url_for('studentlife.my_day') }}">
+                    <button class="chk {{ 'on' if s.completed }}" style="width:30px;height:30px" aria-label="Toggle done"><i class="fa-solid fa-check"></i></button></form>
+                <div class="grow"><div class="nm">{{ s.subject }}{% if s.topic %} · {{ s.topic }}{% endif %}</div><div class="tm">{{ s.start_time }} · {{ s.duration_min }} min</div></div>
+            </div>
+        </div>
+        {% else %}<div class="empty-state">{{ art('calendar', 'sm') }}No sessions planned.<br><a href="{{ url_for('studentlife.planner') }}">Create a plan</a></div>{% endfor %}
+    </section>
+
+    <section class="sticker s-mint tilt-r">
+        <div class="card-head"><h5>Reminders</h5><a href="{{ url_for('studentlife.reminders') }}">All</a></div>
+        {% for r in today.reminders[:5] %}
+        <div class="row-flex" style="flex-wrap:nowrap;margin-bottom:.7rem"><span class="bell-node" style="background:{{ 'var(--peach)' if r.due else '#fff' }}"><i class="fa-solid fa-bell"></i></span>
+            <div class="grow"><div class="item-title">{{ r.title }}</div><div class="item-meta" style="color:var(--ink)!important">{{ r.remind_at }}</div></div>{% if r.due %}<span class="pill pill-high">Due</span>{% endif %}</div>
+        {% else %}<div class="empty-state">{{ art('calendar', 'sm') }}No reminders for today.</div>{% endfor %}
+    </section>
+</div>
+
+<section class="sticker">
+    <h5 class="scribble" style="font-size:1.7rem">The next 7 days</h5>
+    {% if upcoming %}
+    <ul class="timeline big">
+    {% for day, items in upcoming.items() %}
+        <li class="tl {{ 'soon' if day == today_date }}"><span class="node"><i class="fa-solid fa-calendar-day"></i></span>
+            <div class="when">{{ day }}{% if day == today_date %} (today){% endif %}</div>
+            {% for it in items %}<a class="activity" href="{{ it.url }}"><i class="fa-solid {{ it.icon }}"></i><span class="grow">{{ it.title }}<small>{{ it.sub }}</small></span><span class="item-meta">{{ it.time }}</span></a>{% endfor %}
+        </li>
+    {% endfor %}
+    </ul>
+    {% else %}<div class="empty-state">{{ art('calendar', 'md') }}Nothing coming up in the next week.</div>{% endif %}
+</section>
+{% endblock %}

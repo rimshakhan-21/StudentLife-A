@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+{% block title %}PDF Analyzer{% endblock %}
+{% block content %}
+<div class="page-title">
+    <div class="t">{{ art('pdf', 'sm') }}<div><h1>PDF Analyzer</h1><p>Upload study material. Its text powers your notes, quizzes and chat.</p></div></div>
+</div>
+<div class="grid g-5-7">
+    <div class="stack">
+        <section class="sticker s-mint taped">
+            <h5>Drop in a PDF</h5>
+            <form method="post" action="{{ url_for('learnmate.pdf_upload') }}" enctype="multipart/form-data" id="uploadForm">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="dropzone" id="dropzone">
+                    {{ art('pdf', 'md') }}
+                    <div class="fname" id="fname">Drag a PDF here or click to choose</div>
+                    <input type="file" name="pdf" id="pdfInput" accept="application/pdf,.pdf" required aria-label="PDF file">
+                </div>
+                <div class="item-meta" style="margin:.7rem 0;color:var(--ink)!important">PDF files only, up to {{ max_mb }} MB. Scanned (image-only) PDFs cannot be read.</div>
+                <button class="btn btn-primary w-100" id="uploadBtn"><i class="fa-solid fa-upload"></i> Upload and read it</button>
+            </form>
+        </section>
+        <section>
+            <h5 class="scribble" style="font-size:1.6rem">My bookshelf</h5>
+            <div class="shelf">
+                {% for d in documents %}
+                <div class="doc-item" role="button" tabindex="0" data-id="{{ d.id }}">
+                    <div class="grow"><div class="item-title">{{ d.original_name }}</div><div class="item-meta">{{ d.pages }} pages · {{ '{:,}'.format(d.char_count) }} chars · {{ d.uploaded_at }}</div></div>
+                    <form method="post" action="{{ url_for('learnmate.pdf_delete', doc_id=d.id) }}" data-confirm="Delete this document? Notes and quizzes made from it stay saved."><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-ghost" aria-label="Delete document"><i class="fa-solid fa-trash"></i></button></form>
+                </div>
+                {% else %}<div class="sticker"><div class="empty-state">{{ art('book', 'md') }}No documents yet. Upload your first PDF.</div></div>{% endfor %}
+            </div>
+        </section>
+    </div>
+    <section class="sticker" id="previewCard">
+        <div id="previewEmpty" class="empty-state">{{ art('book', 'lg') }}Pick a document from your bookshelf to read its extracted text.</div>
+        <div id="previewBody" style="display:none">
+            <h5 id="pvName" style="margin-bottom:.1rem"></h5><div class="item-meta" id="pvMeta" style="margin-bottom:.8rem"></div>
+            <div class="row-flex" style="margin-bottom:1rem">
+                <a class="btn btn-primary btn-sm" id="pvNotes"><i class="fa-solid fa-note-sticky"></i> Make notes</a>
+                <a class="btn btn-secondary btn-sm" id="pvQuiz"><i class="fa-solid fa-circle-question"></i> Create quiz</a>
+                <a class="btn btn-lav btn-sm" id="pvChat"><i class="fa-solid fa-comments"></i> Chat</a>
+            </div>
+            <div class="doc-preview" id="pvText" tabindex="0"></div>
+            <div class="item-meta" style="margin-top:.5rem" id="pvTrunc"></div>
+        </div>
+    </section>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const maxMb = {{ max_mb }};
+pdfInput.addEventListener('change', () => { fname.textContent = pdfInput.files[0] ? pdfInput.files[0].name : 'Drag a PDF here or click to choose'; });
+['dragenter', 'dragover'].forEach((ev) => dropzone.addEventListener(ev, () => dropzone.classList.add('drag')));
+['dragleave', 'drop'].forEach((ev) => dropzone.addEventListener(ev, () => dropzone.classList.remove('drag')));
+document.getElementById('uploadForm').addEventListener('submit', (e) => {
+    const f = pdfInput.files[0];
+    if (!f) return;
+    if (!f.name.toLowerCase().endsWith('.pdf')) { e.preventDefault(); return SL.toast('Only PDF files are allowed.', 'danger'); }
+    if (f.size > maxMb * 1048576) { e.preventDefault(); return SL.toast(`The file is larger than ${maxMb} MB.`, 'danger'); }
+    SL.busy(uploadBtn, true, 'Extracting text...');
+});
+async function showDoc(id) {
+    try {
+        const d = await SL.api('/api/documents/' + id, { method: 'GET' });
+        pvName.textContent = d.name;
+        pvMeta.textContent = `${d.pages} pages · ${d.chars.toLocaleString()} characters · uploaded ${d.uploaded_at}`;
+        pvText.textContent = d.preview;
+        pvTrunc.textContent = d.truncated ? 'Preview shows the first 8,000 characters. The full text is used for notes, quizzes and chat.' : '';
+        pvNotes.href = '{{ url_for("learnmate.notes") }}?doc=' + id;
+        pvQuiz.href = '{{ url_for("learnmate.quiz") }}?doc=' + id;
+        pvChat.href = '{{ url_for("learnmate.chat") }}?doc=' + id;
+        previewEmpty.style.display = 'none'; previewBody.style.display = 'block';
+        document.querySelectorAll('.doc-item').forEach((el) => el.style.background = el.dataset.id == id ? 'var(--lav)' : '');
+    } catch (e) { SL.toast(e.message, 'danger'); }
+}
+document.querySelectorAll('.doc-item').forEach((el) => {
+    el.addEventListener('click', (e) => { if (!e.target.closest('form')) showDoc(el.dataset.id); });
+    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') showDoc(el.dataset.id); });
+});
+const pre = new URLSearchParams(location.search).get('doc') || document.querySelector('.doc-item')?.dataset.id;
+if (pre) showDoc(pre);
+</script>
+{% endblock %}

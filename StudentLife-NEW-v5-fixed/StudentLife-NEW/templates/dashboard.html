@@ -1,0 +1,138 @@
+{% extends 'base.html' %}
+{% block title %}Home{% endblock %}
+{% block content %}
+{% set first = g.user.name.split()[0] %}
+<section class="welcome fade-in">
+    <div>
+        <div class="date">{{ today_label }}</div>
+        <h1>{{ greeting }}, <span class="hl">{{ first }}</span>!</h1>
+        <p class="sub">Your academic life, organized in one place.</p>
+        <div class="chips">
+            <span class="chip peach"><i class="fa-solid fa-fire"></i> {{ streak.current }}-day streak</span>
+            <span class="chip mint"><i class="fa-solid fa-calendar-check"></i> {{ weekly_days.active_days }} of {{ weekly_days.goal }} study days this week</span>
+        </div>
+        <div class="bubble-note">{{ message }}</div>
+    </div>
+    <div class="pip-wrap float">
+        {{ pip('cheer' if goals.all_met else 'happy', 'lg') }}
+        <span class="deco" style="right:-14px;top:6px">{{ art('star') }}</span>
+        <span class="deco" style="left:-10px;bottom:30px;width:30px">{{ art('star') }}</span>
+        <span class="deco" style="left:-120px;bottom:10px;width:90px">{{ art('book') }}</span>
+        <span class="deco" style="right:-70px;bottom:-4px;width:84px">{{ art('pencil') }}</span>
+    </div>
+</section>
+
+<div class="dash">
+    <section class="notebook-card fade-in">
+        <h5>Today's study goals <span class="scribble">{{ goals.met }}/{{ goals.goals|length }}</span></h5>
+        {% for goal in goals.goals %}
+        <a class="todo {{ 'met' if goal.met }}" href="{{ goal.url }}">
+            <span class="box">{% if goal.met %}<i class="fa-solid fa-check"></i>{% endif %}</span>
+            <span class="lbl">{{ goal.label }}</span>
+            {% if goal.total > 1 %}<small>{{ goal.done }}/{{ goal.total }}</small>{% endif %}
+        </a>
+        {% endfor %}
+        <div class="todo-foot"><div class="meter"><span data-width="{{ goals.percent }}"></span></div>{{ goals.percent }}% done{% if goals.all_met %}. Pip is proud of you!{% endif %}</div>
+        {% if completion.total %}
+        <div class="item-meta mt-3 mb-1" style="margin-top:1rem">All tasks: {{ completion.done }} of {{ completion.total }} completed</div>
+        <div class="meter sm mint"><span data-width="{{ completion.percent }}"></span></div>
+        {% endif %}
+    </section>
+
+    <section class="sticker week-card taped fade-in">
+        <div class="card-head"><h5><span class="card-title-icon" style="background:var(--blue)"><i class="fa-solid fa-chart-simple"></i></span> My week</h5><span class="item-meta">{{ weekly.total_done }}h done · {{ weekly.total_planned }}h planned</span></div>
+        {% set mx = [weekly.planned|max, weekly.done|max, 0.5]|max %}
+        <div class="week-chart">
+            {% for d in weekly_days.days %}
+            {% set i = loop.index0 %}
+            <div class="wk">
+                {% if d.active %}<span class="stamp"><i class="fa-solid fa-star"></i></span>{% endif %}
+                <div class="bars">
+                    <div class="b plan {{ 'zero' if not weekly.planned[i] }}" style="height:{{ (weekly.planned[i] / mx * 100)|round|int }}%;animation-delay:{{ i * 0.07 }}s" title="{{ weekly.planned[i] }}h planned"></div>
+                    <div class="b done {{ 'zero' if not weekly.done[i] }}" style="height:{{ (weekly.done[i] / mx * 100)|round|int }}%;animation-delay:{{ i * 0.07 + 0.1 }}s" title="{{ weekly.done[i] }}h done"></div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+        <div class="week-days">{% for d in weekly_days.days %}<span class="{{ 'today' if d.today }}">{{ d.label }}</span>{% endfor %}</div>
+        <div class="legend"><span><i style="background:var(--blue)"></i>Planned</span><span><i style="background:var(--lav-d)"></i>Done</span><span><i style="background:var(--peach);border-radius:50%"></i>Active day</span></div>
+    </section>
+</div>
+
+<div class="grid g3 mb rise" style="margin-bottom:2.2rem">
+    <section class="sticker s-blue tilt-l hoverable">
+        <div class="card-head"><h5>Attendance</h5><a href="{{ url_for('studentlife.attendance') }}">Open</a></div>
+        {% if subjects %}
+        <div class="row-flex" style="flex-wrap:nowrap">
+            <div class="ring {{ 'warn' if attendance.status == 'low' }}" style="--pct:{{ attendance.percentage }}%"><span>{{ attendance.percentage|round|int }}%</span></div>
+            <div class="att-list">
+                {% for sub in subjects[:4] %}<div class="att-row">{{ subject_art(sub.name, 'xs') }}<div class="grow"><div style="font-size:.8rem">{{ sub.name[:12] }}</div><div class="meter sm {{ 'peach' if sub.status == 'low' }}"><span data-width="{{ sub.percentage }}"></span></div></div></div>{% endfor %}
+            </div>
+        </div>
+        <div class="item-meta mt-2" style="margin-top:.8rem">Target {{ profile.attendance_target }}%</div>
+        {% else %}<div class="empty-state">{{ art('clipboard', 'sm') }}Add subjects to see your attendance ring.<br><a href="{{ url_for('studentlife.attendance') }}">Add subjects</a></div>{% endif %}
+    </section>
+
+    <section class="sticker taped hoverable">
+        <div class="card-head"><h5>Upcoming deadlines</h5><a href="{{ url_for('studentlife.tasks') }}">All tasks</a></div>
+        {% if tasks %}
+        <ul class="timeline">
+            {% for t in tasks[:5] %}
+            <li class="tl {{ 'late' if t.overdue else 'soon' if t.days_left is not none and t.days_left <= 2 }}" style="animation-delay:{{ loop.index0 * 0.08 }}s">
+                <span class="node"><i class="fa-solid {{ 'fa-exclamation' if t.overdue else 'fa-flag' }}"></i></span>
+                <div class="when">{{ 'overdue' if t.overdue else 'today' if t.days_left == 0 else 'in ' ~ t.days_left ~ ' day' ~ ('s' if t.days_left != 1) }} · {{ t.deadline }}</div>
+                <a class="card" href="{{ url_for('studentlife.tasks') }}"><div class="item-title">{{ t.title }}</div><div class="item-meta">{{ t.subject or 'General' }}</div></a>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}<div class="empty-state">{{ art('checklist', 'sm') }}No deadlines. You're all caught up!</div>{% endif %}
+    </section>
+
+    <section class="sticker s-peach tilt-r hoverable">
+        <div class="card-head"><h5>My stickers</h5><a href="{{ url_for('studentlife.profile') }}">{{ badge_totals[0] }}/{{ badge_totals[1] }}</a></div>
+        {% if earned %}
+        <div class="stickers">{% for b in earned %}<div class="stk" title="{{ b.desc }}"><div class="face"><i class="fa-solid {{ b.icon }}"></i></div><small>{{ b.name }}</small></div>{% endfor %}</div>
+        {% else %}<div class="empty-state">{{ art('trophy', 'sm') }}Finish a task to earn your first sticker!</div>{% endif %}
+        {% if next_badge %}
+        <div style="margin-top:1rem"><div class="item-meta" style="color:var(--ink)!important"><strong>Next:</strong> {{ next_badge.name }}. {{ next_badge.desc }}</div><div class="meter sm" style="margin-top:.3rem"><span data-width="{{ next_badge.percent }}"></span></div></div>
+        {% endif %}
+    </section>
+</div>
+
+<h2 class="scribble" style="font-size:1.8rem;margin-bottom:.2rem">Jump back in</h2><span class="squig" style="margin-bottom:.8rem">{{ art('squiggle') }}</span>
+<nav class="quick rise" aria-label="Quick access">
+    <a class="qa" style="--c:var(--peach)" href="{{ url_for('studentlife.tasks') }}">{{ art('checklist') }}<strong>My Tasks</strong><small>What's due</small></a>
+    <a class="qa" style="--c:var(--blue)" href="{{ url_for('studentlife.planner') }}">{{ art('calendar') }}<strong>Study Planner</strong><small>Plan your week</small></a>
+    <a class="qa" style="--c:var(--mint)" href="{{ url_for('studentlife.attendance') }}">{{ art('clipboard') }}<strong>Attendance</strong><small>Every class counts</small></a>
+    <a class="qa" style="--c:var(--lav)" href="{{ url_for('learnmate.hub') }}">{{ art('robot') }}<strong>LearnMate AI</strong><small>Your study buddy</small></a>
+    <a class="qa" style="--c:var(--pink)" href="{{ url_for('learnmate.notes') }}">{{ art('notebook') }}<strong>Notes</strong><small>AI-made notes</small></a>
+    <a class="qa" style="--c:var(--peach)" href="{{ url_for('learnmate.quiz') }}">{{ art('bulb') }}<strong>Quizzes</strong><small>Test yourself</small></a>
+</nav>
+
+<section class="sticker s-mint">
+    <div class="pip-says">
+        {{ pip('think', 'sm') }}
+        <div class="grow">
+            <div class="card-head" style="margin-bottom:.3rem"><h5>AI Daily Recommendations</h5><button class="btn btn-sm btn-lav" id="recRefresh" aria-label="Refresh tips"><i class="fa-solid fa-rotate"></i> Fresh tips</button></div>
+            <div id="recBody"><div class="typing"><span></span><span></span><span></span></div></div>
+        </div>
+    </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadRecs(refresh) {
+    const body = document.getElementById('recBody');
+    body.innerHTML = '<div class="typing"><span></span><span></span><span></span></div>';
+    try {
+        const res = await SL.api('/api/ai/recommendations' + (refresh ? '?refresh=1' : ''), { method: 'GET' });
+        body.innerHTML = '<ul class="rec-list">' + res.data.slice(0, 3).map((r) => `<li><i class="fa-solid fa-star"></i><span>${SL.esc(r)}</span></li>`).join('') + '</ul>';
+    } catch (e) {
+        body.innerHTML = `<div class="item-meta">${SL.esc(e.message)}</div>`;
+    }
+}
+document.getElementById('recRefresh').onclick = () => loadRecs(true);
+loadRecs(false);
+</script>
+{% endblock %}

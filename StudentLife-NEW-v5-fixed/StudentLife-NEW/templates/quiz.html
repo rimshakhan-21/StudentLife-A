@@ -1,0 +1,112 @@
+{% extends 'base.html' %}
+{% block title %}Quiz Generator{% endblock %}
+{% block content %}
+<div class="page-title">
+    <div class="t">{{ art('bulb', 'sm') }}<div><h1>Quiz Time</h1><p>Test yourself on a PDF or any topic, then learn from your mistakes.</p></div></div>
+</div>
+<template id="pipCheer">{{ pip('cheer', 'md') }}</template><template id="pipThink">{{ pip('think', 'md') }}</template>
+<div class="grid g-4-8">
+    <div class="stack">
+        <section class="sticker s-blue taped">
+            <h5>Make a quiz</h5>
+            <form id="quizForm">
+                <div class="btn-group w-100 mb-3" role="group">
+                    <input type="radio" class="btn-check" name="src" id="srcTopic" value="topic" checked><label class="btn btn-sm" for="srcTopic">Topic</label>
+                    <input type="radio" class="btn-check" name="src" id="srcDoc" value="doc"><label class="btn btn-sm" for="srcDoc">From PDF</label>
+                </div>
+                <div id="topicBox" class="mb-3"><label class="form-label" for="topic">Topic</label><input class="form-control" id="topic" maxlength="5000" placeholder="e.g. Python lists and tuples"></div>
+                <div id="docBox" class="mb-3" style="display:none"><label class="form-label" for="docSelect">Document</label>
+                    <select class="form-select" id="docSelect">{% for d in documents %}<option value="{{ d.id }}">{{ d.original_name }}</option>{% else %}<option value="">No documents uploaded</option>{% endfor %}</select></div>
+                <div class="grid g2" style="gap:.7rem;margin-bottom:1rem">
+                    <div><label class="form-label" for="count">Questions</label><input class="form-control" id="count" type="number" min="3" max="20" value="5"></div>
+                    <div><label class="form-label" for="difficulty">Level</label><select class="form-select" id="difficulty"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="difficult">Difficult</option></select></div>
+                </div>
+                <button class="btn btn-primary w-100" id="genBtn" type="submit"><i class="fa-solid fa-bolt"></i> Start a new quiz</button>
+            </form>
+        </section>
+        <section>
+            <h5 class="scribble" style="font-size:1.6rem">My quizzes</h5>
+            {% for q in quizzes %}
+            <div class="index-card" style="cursor:default">
+                <div class="grow"><div class="item-title">{{ q.title }}</div><div class="item-meta">{{ q.difficulty|capitalize }} · {{ q.attempts }} attempt(s){% if q.best is not none %} · best {{ q.best|round|int }}%{% endif %}</div></div>
+                <button class="btn btn-sm btn-lav take" data-id="{{ q.id }}">{{ 'Retake' if q.attempts else 'Play' }}</button>
+                <form method="post" action="{{ url_for('learnmate.quiz_delete', quiz_id=q.id) }}" data-confirm="Delete this quiz and its attempts?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-ghost" aria-label="Delete quiz"><i class="fa-solid fa-trash"></i></button></form>
+            </div>
+            {% else %}<div class="sticker"><div class="empty-state">{{ art('trophy', 'md') }}No quizzes yet.</div></div>{% endfor %}
+        </section>
+    </div>
+    <div class="quiz-card" id="stage"><div class="empty-state">{{ art('bulb', 'lg') }}Make a quiz or pick one from the list to begin.</div></div>
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const params = new URLSearchParams(location.search);
+let quiz = null, answers = [], index = 0;
+document.querySelectorAll('input[name=src]').forEach((r) => r.addEventListener('change', () => {
+    topicBox.style.display = srcTopic.checked ? '' : 'none'; docBox.style.display = srcTopic.checked ? 'none' : '';
+}));
+if (params.get('doc') && [...docSelect.options].some((o) => o.value === params.get('doc'))) { srcDoc.checked = true; srcDoc.dispatchEvent(new Event('change')); docSelect.value = params.get('doc'); }
+if (params.get('topic')) topic.value = params.get('topic');
+
+async function startQuiz(id) {
+    try { quiz = await SL.api('/api/quiz/' + id, { method: 'GET' }); }
+    catch (e) { return SL.toast(e.message, 'danger'); }
+    answers = quiz.questions.map(() => null); index = 0; renderQuestion();
+    stage.scrollIntoView({ behavior: 'smooth' });
+}
+function renderQuestion() {
+    const q = quiz.questions[index], last = index === quiz.questions.length - 1;
+    const answered = answers.filter((a) => a !== null).length;
+    stage.innerHTML = `
+        <div class="d-flex justify-content-between align-items-center mb-1"><h5 class="mb-0">${SL.esc(quiz.title)}</h5><span class="pill pill-medium">${SL.esc(quiz.difficulty)}</span></div>
+        <div class="item-meta mb-2">Question ${index + 1} of ${quiz.questions.length} · ${answered} answered</div>
+        <div class="steps">${quiz.questions.map((_, k) => `<i class="${k < index ? 'done' : k === index ? 'now' : ''}"></i>`).join('')}</div>
+        <div class="q-text">${SL.esc(q.question)}</div>
+        ${q.options.map((o, k) => `<button type="button" class="option-btn ${answers[index] === k ? 'selected' : ''}" data-k="${k}"><span class="option-letter">${'ABCD'[k]}</span><span>${SL.esc(o)}</span></button>`).join('')}
+        <div class="d-flex justify-content-between mt-3">
+            <button class="btn btn-outline" id="prev" ${index === 0 ? 'disabled' : ''}><i class="fa-solid fa-arrow-left"></i> Previous</button>
+            ${last ? '<button class="btn btn-primary" id="submit"><i class="fa-solid fa-flag-checkered"></i> Submit Quiz</button>' : '<button class="btn btn-primary" id="next">Next <i class="fa-solid fa-arrow-right"></i></button>'}
+        </div>`;
+    stage.querySelectorAll('.option-btn').forEach((b) => b.onclick = () => { answers[index] = +b.dataset.k; renderQuestion(); });
+    stage.querySelector('#prev').onclick = () => { index--; renderQuestion(); };
+    stage.querySelector('#next')?.addEventListener('click', () => { index++; renderQuestion(); });
+    stage.querySelector('#submit')?.addEventListener('click', submit);
+}
+async function submit() {
+    const missing = answers.filter((a) => a === null).length;
+    if (missing && !confirm(`${missing} question(s) are unanswered and will count as wrong. Submit anyway?`)) return;
+    const btn = stage.querySelector('#submit'); SL.busy(btn, true, 'Scoring...');
+    try { showResult(await SL.api(`/api/quiz/${quiz.id}/submit`, { body: { answers } })); }
+    catch (e) { SL.toast(e.message, 'danger'); SL.busy(btn, false); }
+}
+function showResult(r) {
+    const msg = r.percent >= 80 ? 'Excellent work! Pip is cheering for you.' : r.percent >= 60 ? 'Good effort, keep going.' : 'Review the explanations below and try again. You can do it!';
+    stage.innerHTML = `
+        <div class="text-center mb-4">${document.getElementById(r.percent >= 60 ? 'pipCheer' : 'pipThink').innerHTML}<div class="score-ring" style="--pct:${r.percent}%"><span>${r.percent}%</span></div>
+            <h4 class="mt-3 mb-0">${r.score} / ${r.total} correct</h4><p class="text-muted">${msg}</p>
+            ${r.revise.length ? `<div class="sticker s-peach text-start" style="margin-top:1rem"><strong><i class="fa-solid fa-bullseye"></i> Topics to revise</strong><div class="d-flex flex-wrap gap-2 mt-2">${r.revise.map((t) => `<span class="pill pill-plain">${SL.esc(t)}</span>`).join('')}</div></div>` : '<div class="pill pill-blue">No weak topics this time</div>'}
+        </div>
+        ${(r.new_badges || []).length ? `<div class="flash success"><i class="fa-solid fa-medal"></i><div>Badge unlocked: ${r.new_badges.map(SL.esc).join(', ')}!</div></div>` : ''}
+        <h5>Review</h5>${SL.renderResults(r.results)}
+        <button class="btn btn-primary" id="again"><i class="fa-solid fa-rotate"></i> Retake Quiz</button>`;
+    stage.querySelector('#again').onclick = () => startQuiz(quiz.id);
+    if (r.percent >= 80 || (r.new_badges || []).length) SL.confetti();
+}
+quizForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const body = { count: count.value, difficulty: difficulty.value };
+    if (srcDoc.checked) { if (!docSelect.value) return SL.toast('Upload and select a PDF first.', 'danger'); body.document_id = docSelect.value; }
+    else { if (topic.value.trim().length < 3) return SL.toast('Enter a topic.', 'danger'); body.topic = topic.value; }
+    SL.busy(genBtn, true, 'Writing questions...');
+    try {
+        const res = await SL.api('/api/quiz/generate', { body });
+        if (res.short) SL.toast(`Only ${res.count} valid question(s) could be generated.`);
+        location.href = '?quiz=' + res.id;
+    } catch (err) { SL.toast(err.message, 'danger', 10000); SL.busy(genBtn, false); }
+});
+document.querySelectorAll('.take').forEach((b) => b.onclick = () => startQuiz(b.dataset.id));
+if (params.get('quiz')) startQuiz(params.get('quiz'));
+</script>
+{% endblock %}

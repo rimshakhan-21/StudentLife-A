@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% block title %}My Profile{% endblock %}
+{% block content %}
+<div class="grid g-4-8 mb">
+    <section class="sticker s-pink taped text-center" style="padding-top:1.8rem">
+        <div class="avatar avatar-xl" style="margin:0 auto .6rem">{{ g.user.name[:1]|upper }}</div>
+        <h2 style="margin:0">{{ g.user.name }}</h2>
+        <div class="item-meta" style="color:var(--ink)!important">{{ g.user.email }}</div>
+        <div class="row-flex" style="justify-content:center;margin:.8rem 0">
+            <span class="chip">{{ g.user.course or 'Course not set' }}</span>{% if g.user.semester %}<span class="chip">Sem {{ g.user.semester }}</span>{% endif %}
+        </div>
+        <div class="item-meta" style="color:var(--ink)!important">{{ g.user.college or 'College not set' }}<br>Member since {{ member_since }}</div>
+        <a class="btn btn-primary" style="margin-top:1rem" href="{{ url_for('auth.settings') }}"><i class="fa-solid fa-pen"></i> Edit profile</a>
+    </section>
+    <div class="stack">
+        <section class="sticker s-peach">
+            <div class="row-flex" style="gap:1.6rem">
+                <div class="streak-sticker"><div><i class="fa-solid fa-fire"></i><b>{{ streak.current }}</b><small>day streak</small></div></div>
+                <div class="text-center"><div class="streak-num">{{ streak.best }}</div><div class="item-meta" style="color:var(--ink)!important">best streak</div></div>
+                <div class="grow">
+                    <div class="item-meta" style="color:var(--ink)!important;margin-bottom:.4rem">This week</div>
+                    <div class="week-dots">{% for d in weekly_days.days %}<span class="dot {{ 'on' if d.active }} {{ 'today' if d.today }}" title="{{ d.label }}">{{ d.label[:1] }}</span>{% endfor %}</div>
+                    <div class="meter sm" style="margin-top:.7rem"><span data-width="{{ weekly_days.percent }}"></span></div>
+                    <div class="item-meta" style="color:var(--ink)!important;margin-top:.2rem">{{ weekly_days.active_days }} of {{ weekly_days.goal }} active days goal</div>
+                </div>
+            </div>
+            {% if streak.next_milestone %}<div class="note-pin" style="margin-top:1rem">Next milestone: a {{ streak.next_milestone }}-day streak ({{ streak.current }}/{{ streak.next_milestone }})</div>{% endif %}
+        </section>
+        <section class="sticker s-blue"><div class="row-flex" style="flex-wrap:nowrap">{{ pip('cheer', 'sm') }}<div><h5 style="margin:0">{{ earned_count }} of {{ badges|length }} badges earned</h5><div class="item-meta" style="color:var(--ink)!important">Study a little every day to unlock more.</div></div></div></section>
+    </div>
+</div>
+<section class="sticker s-lav">
+    <h5 class="scribble" style="font-size:1.7rem">My sticker book</h5>
+    <div class="badge-wall">
+        {% for b in badges %}
+        <div class="stk {{ '' if b.earned else 'locked' }}" title="{{ b.desc }}"><div class="face"><i class="fa-solid {{ b.icon if b.earned else 'fa-lock' }}"></i></div><small>{{ b.name }}</small><small class="item-meta" style="font-weight:600">{{ b.desc }}</small>{% if not b.earned %}<div class="meter sm mini"><span data-width="{{ b.percent }}"></span></div><small>{{ b.value }}/{{ b.target }}</small>{% endif %}</div>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

@@ -1,0 +1,93 @@
+{% extends 'base.html' %}
+{% block title %}Learning Progress{% endblock %}
+{% block content %}
+<div class="page-title">
+    <div class="t">{{ art('trophy', 'sm') }}<div><h1>My Progress</h1><p>See how you are improving and what to revise next.</p></div></div>
+    <div class="actions"><span class="chip peach"><i class="fa-solid fa-fire"></i> {{ streak.current }}-day streak</span><span class="chip mint"><i class="fa-solid fa-medal"></i> {{ badges|selectattr('earned')|list|length }} of {{ badges|length }} stickers</span></div>
+</div>
+
+<section class="sticker s-lav mb">
+    <h5 class="scribble" style="font-size:1.7rem">My sticker book</h5>
+    <div class="badge-wall">
+        {% for b in badges %}
+        <div class="stk {{ '' if b.earned else 'locked' }}" title="{{ b.desc }}"><div class="face"><i class="fa-solid {{ b.icon if b.earned else 'fa-lock' }}"></i></div><small>{{ b.name }}</small>{% if not b.earned %}<div class="meter sm mini"><span data-width="{{ b.percent }}"></span></div><small class="item-meta">{{ b.value }}/{{ b.target }}</small>{% endif %}</div>
+        {% endfor %}
+    </div>
+</section>
+
+<div class="count-row">
+    {% for icon, color, value, label in [
+        ('fa-circle-question', 'var(--blue)', learning.quizzes_taken, 'Quizzes taken'),
+        ('fa-trophy', 'var(--lav)', (learning.average ~ '%') if learning.average is not none else '--', 'Average score'),
+        ('fa-check-double', 'var(--mint)', learning.sessions_done, 'Sessions done'),
+        ('fa-hourglass-half', 'var(--peach)', ('%.1f'|format(learning.minutes_done / 60)) ~ 'h', 'Study time'),
+        ('fa-note-sticky', 'var(--pink)', learning.counts.get('note_created', 0), 'Notes made'),
+        ('fa-comments', 'var(--blue)', learning.counts.get('chat', 0), 'Questions asked'),
+    ] %}
+    <div class="cnt-chip" style="--c:{{ color }}"><span class="ic"><i class="fa-solid {{ icon }}"></i></span><div><b>{{ value }}</b><small>{{ label }}</small></div></div>
+    {% endfor %}
+</div>
+
+<div class="grid g-7-5 mb">
+    <section class="sticker"><h5>Quiz scores over time</h5>
+        {% if learning.history %}<div class="chart-box"><canvas id="scoreChart"></canvas></div>{% else %}<div class="empty-state">{{ art('trophy', 'md') }}Take a quiz to start your score history.<br><a href="{{ url_for('learnmate.quiz') }}">Go to quizzes</a></div>{% endif %}</section>
+    <section class="sticker s-blue tilt-r"><h5>Learning activity (7 days)</h5><div class="chart-box"><canvas id="activityChart"></canvas></div></section>
+</div>
+
+<div class="grid g2 mb">
+    <section class="sticker s-peach taped"><h5>Topics to revise</h5>
+        {% for t in learning.weak_topics %}
+        <div class="item-row"><div class="grow"><div class="item-title">{{ t.topic }}</div><div class="item-meta" style="color:var(--ink)!important">{{ t.correct }} of {{ t.total }} correct</div>
+            <div class="progress-soft low" style="margin-top:.3rem"><span data-width="{{ t.accuracy }}"></span></div></div>
+            <strong>{{ t.accuracy }}%</strong><a class="btn btn-sm" href="{{ url_for('learnmate.quiz', topic=t.topic) }}">Practice</a></div>
+        {% else %}<div class="empty-state">{{ art('trophy', 'sm') }}{{ 'No weak topics. Keep it up!' if learning.quizzes_taken else 'Weak topics appear after you take quizzes.' }}</div>{% endfor %}
+    </section>
+    <section class="sticker"><h5>Topic accuracy</h5>
+        <div class="cat-bars">
+        {% for t in learning.topic_stats|reverse %}
+        <div class="cat-bar"><div class="lab"><span>{{ t.topic }}</span><strong>{{ t.accuracy }}%</strong></div><div class="meter"><span data-width="{{ t.accuracy }}"></span></div></div>
+        {% else %}<div class="empty-state">No topic data yet.</div>{% endfor %}
+        </div>
+    </section>
+</div>
+
+<div class="grid g-7-5">
+    <section class="sticker"><h5>Quiz history</h5>
+        {% for h in learning.history|reverse %}
+        <div class="item-row"><span class="pill {{ 'pill-low' if h.percent >= 60 else 'pill-high' }}">{{ h.score }}/{{ h.total }} · {{ h.percent }}%</span><div class="grow"><div class="item-title">{{ h.title }}</div><div class="item-meta">{{ h.taken_at }}</div></div><button class="btn btn-sm btn-secondary review" data-id="{{ h.id }}">Review</button></div>
+        {% else %}<div class="empty-state">No quiz attempts yet.</div>{% endfor %}
+    </section>
+    <section class="sticker s-mint"><h5>Recent activity</h5>
+        <ul class="timeline">{% for a in learning.recent %}<li class="tl"><span class="node"><i class="fa-solid fa-star"></i></span><div class="item-title" style="font-size:.92rem">{{ a.detail }}</div><div class="item-meta" style="color:var(--ink)!important">{{ a.created_at }}</div></li>{% else %}<li class="empty-state" style="list-style:none">No activity yet.</li>{% endfor %}</ul>
+        <div class="item-meta" style="margin-top:1rem;color:var(--ink)!important">This week: {{ hours.done_hours }}h studied of {{ hours.planned_hours }}h planned.</div>
+    </section>
+</div>
+
+<div class="modal fade" id="reviewModal" tabindex="-1"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+    <div class="modal-header"><h5 class="modal-title" id="reviewTitle">Quiz review</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body" id="reviewBody"></div></div></div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+const L = {{ {'labels': learning.history|map(attribute='taken_at')|list, 'pct': learning.history|map(attribute='percent')|list, 'wl': learning.weekly_labels, 'wv': learning.weekly_values}|tojson }};
+if (document.getElementById('scoreChart')) new Chart(scoreChart, {
+    type: 'line',
+    data: { labels: L.labels.map((d) => d.slice(5, 16)), datasets: [{ label: 'Score %', data: L.pct, borderColor: SL.colors.lavD, backgroundColor: SL.colors.blue, fill: true, tension: 0.35, pointRadius: 5 }] },
+    options: { maintainAspectRatio: false, scales: { y: { min: 0, max: 100 } }, plugins: { legend: { display: false } } }
+});
+new Chart(activityChart, {
+    type: 'bar',
+    data: { labels: L.wl.map((d) => d.slice(5)), datasets: [{ label: 'Activities', data: L.wv, backgroundColor: SL.colors.lav, borderRadius: 8 }] },
+    options: { maintainAspectRatio: false, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } }, plugins: { legend: { display: false } } }
+});
+document.querySelectorAll('.review').forEach((b) => b.onclick = async () => {
+    try {
+        const r = await SL.api('/api/attempts/' + b.dataset.id, { method: 'GET' });
+        reviewTitle.textContent = `${r.title}: ${r.score}/${r.total} (${r.percent}%)`;
+        reviewBody.innerHTML = SL.renderResults(r.results);
+        bootstrap.Modal.getOrCreateInstance(document.getElementById('reviewModal')).show();
+    } catch (e) { SL.toast(e.message, 'danger'); }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,10 @@
+NEW DESIGN (scrapbook + colour palettes)
+
+1. Stop the old app (Ctrl+C in its terminal).
+2. Copy your .env file from your old project folder into THIS folder.
+3. Open PowerShell here and run:
+   & "C:\Users\AAzH\Downloads\studentlife-ai\studentlife-ai\venv\Scripts\Activate.ps1"
+   python app.py
+4. Open http://127.0.0.1:5000 and press Ctrl+F5.
+
+You should see an owl, a floating round icon bar on the left, and a palette button next to the bell.

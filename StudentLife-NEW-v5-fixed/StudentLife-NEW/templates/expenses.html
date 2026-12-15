@@ -1,0 +1,111 @@
+{% extends 'base.html' %}
+{% block title %}Expenses{% endblock %}
+{% macro expense_fields() %}
+    <div class="row g-3">
+        <div class="col-6"><label class="form-label">Amount (₹)</label><input class="form-control" type="number" name="amount" step="0.01" min="0.01" required></div>
+        <div class="col-6"><label class="form-label">Category</label><select class="form-select" name="category">{% for c in categories %}<option>{{ c }}</option>{% endfor %}</select></div>
+        <div class="col-12"><label class="form-label">Description</label><input class="form-control" name="description" maxlength="150" placeholder="e.g. Canteen lunch"></div>
+        <div class="col-12"><label class="form-label">Date</label><input class="form-control" type="date" name="expense_date" required></div>
+    </div>
+{% endmacro %}
+{% block content %}
+<div class="page-title">
+    <div class="t">{{ art('wallet', 'sm') }}<div><h1>My Money</h1><p>Spend smart, save more.</p></div></div>
+    <div class="actions">
+        <button class="btn btn-secondary" id="adviceBtn"><i class="fa-solid fa-wand-magic-sparkles"></i> Pip's spending tips</button>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#addExpense"><i class="fa-solid fa-plus"></i> Add expense</button>
+    </div>
+</div>
+
+{% if summary.level == 'over' %}
+<div class="flash danger"><i class="fa-solid fa-triangle-exclamation"></i><div>You are over budget by <strong>₹{{ '{:,.2f}'.format(-summary.remaining) }}</strong> this month.</div></div>
+{% elif summary.level == 'warning' %}
+<div class="flash warning"><i class="fa-solid fa-triangle-exclamation"></i><div>Careful: you have used <strong>{{ summary.percent_used }}%</strong> of your monthly budget. Only ₹{{ '{:,.2f}'.format(summary.remaining) }} left.</div></div>
+{% endif %}
+
+<div class="sticker s-mint mb" id="advicePanel" style="display:none"><div class="pip-says">{{ pip('think', 'sm') }}<div class="grow"><h5>Pip's money tips</h5><div id="adviceBody"></div></div></div></div>
+
+<div class="grid g-5-7 mb">
+    <section class="sticker s-peach taped">
+        <h5>{{ summary.month }} at a glance</h5>
+        <div class="budget-jar">
+            <div class="ring ring-lg {{ 'warn' if summary.level != 'ok' }}" style="--pct:{{ [summary.percent_used, 100]|min }}%"><span>{{ summary.percent_used|round|int }}%</span></div>
+            <div>
+                <div class="item-meta" style="color:var(--ink)!important">Left to spend</div>
+                <div class="money">{{ '₹{:,.0f}'.format(summary.remaining) if summary.remaining >= 0 else '-₹{:,.0f}'.format(-summary.remaining) }}</div>
+                <div class="item-meta" style="color:var(--ink)!important">₹{{ '{:,.0f}'.format(summary.total) }} spent of ₹{{ '{:,.0f}'.format(summary.budget) }}</div>
+            </div>
+        </div>
+        <form method="post" action="{{ url_for('studentlife.expense_budget') }}" class="row-flex" style="margin-top:1.1rem;align-items:flex-end">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="grow"><label class="form-label" for="budget">Monthly budget (₹)</label><input class="form-control" id="budget" type="number" name="budget" min="0" step="1" value="{{ summary.budget|int }}" required></div>
+            <button class="btn btn-primary">Save</button>
+        </form>
+    </section>
+    <section class="sticker">
+        <h5>Where it went</h5>
+        {% if summary.by_category %}
+        {% set top = summary.by_category.values()|max %}
+        <div class="cat-bars">
+            {% for cat, amt in summary.by_category.items() %}
+            <div class="cat-bar"><div class="lab"><span>{{ cat }}</span><span>₹{{ '{:,.0f}'.format(amt) }}</span></div><div class="meter"><span data-width="{{ (amt / top * 100)|round|int }}"></span></div></div>
+            {% endfor %}
+        </div>
+        {% else %}<div class="empty-state">{{ art('wallet', 'md') }}No expenses in {{ summary.month }}.</div>{% endif %}
+    </section>
+</div>
+
+<form class="filter-bar" method="get">
+    <input class="form-control" type="month" name="month" value="{{ month }}" aria-label="Month">
+    <select class="form-select" name="category" aria-label="Category"><option value="">All categories</option>{% for c in categories %}<option {{ 'selected' if c == category }}>{{ c }}</option>{% endfor %}</select>
+    <button class="btn btn-secondary btn-sm">Filter</button>
+</form>
+<section class="receipt" style="margin-top:1.2rem">
+    <h5 class="scribble" style="font-size:1.5rem;margin-bottom:.4rem">My receipts</h5>
+    {% for x in items %}
+    <div class="exp">
+        <span class="ic" style="--c:{{ ['var(--lav)','var(--blue)','var(--peach)','var(--mint)','var(--pink)'][loop.index0 % 5] }}"><i class="fa-solid fa-tag"></i></span>
+        <div class="grow"><div class="item-title">{{ x.description or x.category }}</div><div class="item-meta">{{ x.category }} · {{ x.expense_date }}</div></div>
+        <span class="amt">₹{{ '{:,.2f}'.format(x.amount) }}</span>
+        <div class="row-actions">
+            <button class="btn-ghost" aria-label="Edit expense" data-edit="#editExpense" data-action="{{ url_for('studentlife.expense_edit', expense_id=x.id) }}" data-values='{{ {"amount": x.amount, "category": x.category, "description": x.description, "expense_date": x.expense_date}|tojson }}'><i class="fa-solid fa-pen"></i></button>
+            <form method="post" action="{{ url_for('studentlife.expense_delete', expense_id=x.id) }}" data-confirm="Delete this expense?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-ghost" aria-label="Delete expense"><i class="fa-solid fa-trash"></i></button></form>
+        </div>
+    </div>
+    {% else %}<div class="empty-state">{{ art('wallet', 'md') }}No expenses found for this selection.</div>{% endfor %}
+</section>
+<div style="height:1.5rem"></div>
+
+<div class="modal fade" id="addExpense" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="{{ url_for('studentlife.expense_add') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Add Expense</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">{{ expense_fields() }}</div>
+    <div class="modal-footer"><button class="btn btn-primary">Save Expense</button></div>
+</form></div></div>
+<div class="modal fade" id="editExpense" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Edit Expense</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">{{ expense_fields() }}</div>
+    <div class="modal-footer"><button class="btn btn-primary">Update</button></div>
+</form></div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelector('#addExpense input[name=expense_date]').value = '{{ today }}';
+document.getElementById('adviceBtn').onclick = async function () {
+    SL.busy(this, true, 'Analyzing...');
+    try {
+        const { data: d } = await SL.api('/api/ai/expenses-advice', { body: { month: '{{ month }}' } });
+        let html = '';
+        if (d.warning) html += `<div class="flash danger"><i class="fa-solid fa-triangle-exclamation"></i><div>${SL.esc(d.warning)}</div></div>`;
+        html += `<p>${SL.esc(d.summary)}</p>`;
+        if (d.unnecessary.length) html += '<strong>Possibly unnecessary</strong>' + SL.list(d.unnecessary);
+        if (d.tips.length) html += '<strong class="d-block mt-3">Saving habits</strong>' + SL.list(d.tips);
+        document.getElementById('adviceBody').innerHTML = html;
+        const p = document.getElementById('advicePanel'); p.style.display = 'block'; p.scrollIntoView({ behavior: 'smooth' });
+    } catch (e) { SL.toast(e.message, 'danger', 9000); }
+    finally { SL.busy(this, false); }
+};
+</script>
+{% endblock %}

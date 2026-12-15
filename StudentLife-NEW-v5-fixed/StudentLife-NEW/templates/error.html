@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block title %}Error {{ code }}{% endblock %}
+{% block shell %}
+<div class="auth-scene">
+    <div class="auth-card taped text-center" style="max-width:460px">
+        <span class="pip float" style="display:block">{{ pip('sleep' if code == 404 else 'think', 'md') }}</span>
+        <h2 style="margin-top:.6rem">{{ 'Page not found' if code == 404 else 'Something went wrong' }}</h2>
+        <p class="text-muted">{{ message }}</p>
+        <a class="btn btn-primary" href="{{ url_for('studentlife.dashboard') }}"><i class="fa-solid fa-house"></i> Back home</a>
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,132 @@
+{% extends 'base.html' %}
+{% block title %}Attendance{% endblock %}
+{% block content %}
+<div class="page-title">
+    <div class="t">{{ art('clipboard', 'sm') }}<div><h1>Attendance</h1><p>Know exactly where you stand in every subject.</p></div></div>
+    <div class="actions">
+        <button class="btn btn-secondary" data-bs-toggle="modal" data-bs-target="#markModal"><i class="fa-solid fa-pen-to-square"></i> Record classes</button>
+        <button class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#subjectModal"><i class="fa-solid fa-plus"></i> Add subject</button>
+    </div>
+</div>
+
+<div class="grid g-4-8 mb">
+    <section class="sticker s-blue taped">
+        <h5>Overall</h5>
+        <div class="row-flex" style="flex-wrap:nowrap">
+            <div class="ring ring-lg {{ 'warn' if overall.status == 'low' }}" style="--pct:{{ overall.percentage if overall.total else 0 }}%"><span>{{ (overall.percentage|round|int ~ '%') if overall.total else '--' }}</span></div>
+            <div class="item-meta" style="color:var(--ink)!important"><strong>{{ overall.attended }}</strong> of <strong>{{ overall.total }}</strong> classes attended</div>
+        </div>
+        <form method="post" action="{{ url_for('studentlife.attendance_target') }}" class="row-flex" style="margin-top:1.1rem;align-items:flex-end">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="grow"><label class="form-label" for="target">My target (%)</label><input class="form-control" id="target" type="number" name="target" min="1" max="100" value="{{ target }}" required></div>
+            <button class="btn btn-primary">Set</button>
+        </form>
+        <div class="pip-says" style="margin-top:1.2rem">{{ pip('happy', 'sm') }}<div class="note-pin" style="background:#fff">After each class, tap <strong>Present today</strong> or <strong>Absent today</strong> on the subject card. Pip does the maths.</div></div>
+    </section>
+    <section class="sticker">
+        <div class="cal-head"><h5>My attendance calendar</h5><div class="row-flex" style="gap:.4rem"><button class="round-btn" style="width:34px;height:34px" id="calPrev" aria-label="Previous month"><i class="fa-solid fa-chevron-left"></i></button><strong id="calTitle" style="min-width:120px;text-align:center;font-family:Fredoka"></strong><button class="round-btn" style="width:34px;height:34px" id="calNext" aria-label="Next month"><i class="fa-solid fa-chevron-right"></i></button></div></div>
+        <div class="cal-grid" id="calGrid"></div>
+        <div class="cal-key"><span><i style="background:var(--mint)"></i>All present</span><span><i style="background:var(--pink)"></i>Missed</span><span><i style="background:var(--peach)"></i>Mixed</span></div>
+    </section>
+</div>
+
+<div class="grid g3 mb">
+    {% for s in subjects %}
+    <div class="sticker subj-card hoverable {{ 'tilt-l' if loop.index0 % 3 == 0 else 'tilt-r' if loop.index0 % 3 == 2 }}">
+        <div class="head">
+            <div class="row-flex" style="flex-wrap:nowrap">{{ subject_art(s.name, 'xs') }}<div><h5>{{ s.name }}</h5><span class="item-meta">{{ s.difficulty|capitalize }} · {{ s.attended }}/{{ s.total }} attended</span></div></div>
+            <div class="row-actions" style="opacity:1">
+                <button class="btn-ghost" aria-label="Edit subject" data-edit="#editSubjectModal" data-action="{{ url_for('studentlife.subject_edit', subject_id=s.id) }}" data-values='{{ {"name": s.name, "difficulty": s.difficulty}|tojson }}'><i class="fa-solid fa-pen"></i></button>
+                <form method="post" action="{{ url_for('studentlife.subject_delete', subject_id=s.id) }}" data-confirm="Delete {{ s.name }} and all its attendance records?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-ghost" aria-label="Delete subject"><i class="fa-solid fa-trash"></i></button></form>
+            </div>
+        </div>
+        <div class="ring {{ 'warn' if s.status == 'low' }}" style="--pct:{{ s.percentage if s.total else 0 }}%"><span>{{ (s.percentage|round|int ~ '%') if s.total else '--' }}</span></div>
+        <div class="progress-wrap"><div class="progress-soft {{ 'low' if s.status == 'low' }}"><span data-width="{{ s.percentage }}"></span></div><div class="progress-marker" style="left:{{ target }}%" title="Target {{ target }}%"></div></div>
+        {% if s.status == 'low' %}
+        <div class="note-pin" style="margin-top:.9rem;text-align:left;background:var(--pink)">Below your {{ target }}% target. {% if s.possible %}Attend the next <strong>{{ s.needed }}</strong> class{{ 'es' if s.needed != 1 }} in a row to reach it.{% else %}A 100% target cannot be reached after a missed class.{% endif %}</div>
+        {% elif s.status == 'safe' %}
+        <div class="item-meta" style="margin-top:.8rem;color:var(--ink)!important"><i class="fa-solid fa-circle-check"></i> On track. You can miss <strong>{{ s.can_miss }}</strong> more class{{ 'es' if s.can_miss != 1 }} and stay at {{ target }}%.</div>
+        {% endif %}
+        <div class="acts">
+            {% for status, label, icon in [('attended', 'Present', 'fa-check'), ('missed', 'Absent', 'fa-xmark')] %}
+            <form method="post" action="{{ url_for('studentlife.attendance_mark') }}" class="grow">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><input type="hidden" name="subject_id" value="{{ s.id }}"><input type="hidden" name="status" value="{{ status }}"><input type="hidden" name="count" value="1">
+                <button class="btn {{ 'btn-secondary' if status == 'attended' else 'btn-outline' }} btn-sm w-100"><i class="fa-solid {{ icon }}"></i> {{ label }} today</button>
+            </form>
+            {% endfor %}
+        </div>
+    </div>
+    {% else %}
+    <div class="sticker" style="grid-column:1/-1"><div class="empty-state">{{ art('book', 'md') }}No subjects yet. Click <strong>Add subject</strong> to start tracking attendance.</div></div>
+    {% endfor %}
+</div>
+
+<section class="sticker s-paper">
+    <h5>Recent records</h5>
+    {% for r in records %}
+    <div class="item-row"><span class="pill {{ 'pill-low' if r.status == 'attended' else 'pill-high' }}">{{ 'Present' if r.status == 'attended' else 'Absent' }}</span>
+        <div class="grow"><span class="item-title">{{ r.subject }}</span> <span class="item-meta">· {{ r.record_date }} · {{ r["count"] }} class{{ 'es' if r["count"] != 1 }}</span></div>
+        <form method="post" action="{{ url_for('studentlife.attendance_record_delete', record_id=r.id) }}" data-confirm="Remove this record?"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="btn-ghost" aria-label="Delete record"><i class="fa-solid fa-trash"></i></button></form></div>
+    {% else %}<div class="empty-state">No attendance recorded yet.</div>{% endfor %}
+</section>
+
+<div class="modal fade" id="subjectModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="{{ url_for('studentlife.subject_add') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Add Subject</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <div class="mb-3"><label class="form-label">Subject name</label><input class="form-control" name="name" maxlength="80" required></div>
+        <div><label class="form-label">Difficulty (used by the Study Planner)</label><select class="form-select" name="difficulty"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-primary">Add Subject</button></div>
+</form></div></div>
+<div class="modal fade" id="editSubjectModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Edit Subject</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <div class="mb-3"><label class="form-label">Subject name</label><input class="form-control" name="name" maxlength="80" required></div>
+        <div><label class="form-label">Difficulty</label><select class="form-select" name="difficulty"><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select></div>
+    </div>
+    <div class="modal-footer"><button class="btn btn-primary">Save</button></div>
+</form></div></div>
+<div class="modal fade" id="markModal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="post" action="{{ url_for('studentlife.attendance_mark') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="modal-header"><h5 class="modal-title">Record Classes</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+        <div class="mb-3"><label class="form-label">Subject</label><select class="form-select" name="subject_id" required>{% for s in subjects %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
+        <div class="row g-3">
+            <div class="col-6"><label class="form-label">Status</label><select class="form-select" name="status"><option value="attended">Attended</option><option value="missed">Missed</option></select></div>
+            <div class="col-6"><label class="form-label">Number of classes</label><input class="form-control" type="number" name="count" min="1" max="200" value="1" required></div>
+            <div class="col-12"><label class="form-label">Date</label><input class="form-control" type="date" name="record_date" required></div>
+        </div>
+        <p class="item-meta mt-2 mb-0">Tip: enter several classes at once to bring in your existing attendance.</p>
+    </div>
+    <div class="modal-footer"><button class="btn btn-primary" {{ 'disabled' if not subjects }}>Save Record</button></div>
+</form></div></div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelector('#markModal input[name=record_date]').value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+const REC = {{ calendar|tojson }};
+const byDay = {};
+REC.forEach((r) => { const d = byDay[r.record_date] ||= { p: 0, a: 0 }; if (r.status === 'attended') d.p += r.n; else d.a += r.n; });
+let view = new Date(); view.setDate(1);
+const pad = (n) => String(n).padStart(2, '0');
+function drawCal() {
+    const y = view.getFullYear(), m = view.getMonth(), grid = document.getElementById('calGrid');
+    document.getElementById('calTitle').textContent = view.toLocaleString('default', { month: 'long', year: 'numeric' });
+    const first = (new Date(y, m, 1).getDay() + 6) % 7, days = new Date(y, m + 1, 0).getDate(), todayStr = new Date().toISOString().slice(0, 10);
+    let html = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => `<div class="dow">${d}</div>`).join('') + '<div class="cd blank"></div>'.repeat(first);
+    for (let d = 1; d <= days; d++) {
+        const key = `${y}-${pad(m + 1)}-${pad(d)}`, rec = byDay[key];
+        const cls = rec ? (rec.a && rec.p ? 'mix' : rec.a ? 'some-a' : 'all-p') : '';
+        const tip = rec ? `${rec.p} present, ${rec.a} absent` : '';
+        html += `<div class="cd ${cls} ${rec ? 'has' : ''} ${key === todayStr ? 'today' : ''}" title="${tip}">${d}</div>`;
+    }
+    grid.innerHTML = html;
+}
+document.getElementById('calPrev').onclick = () => { view.setMonth(view.getMonth() - 1); drawCal(); };
+document.getElementById('calNext').onclick = () => { view.setMonth(view.getMonth() + 1); drawCal(); };
+drawCal();
+</script>
+{% endblock %}

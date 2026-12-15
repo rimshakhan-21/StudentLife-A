@@ -1,0 +1,50 @@
+{% extends 'base.html' %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<div class="page-title"><div class="t">{{ pip('happy', 'sm') }}<div><h1>Settings</h1><p>Your profile, password and AI configuration.</p></div></div></div>
+<div class="grid g-7-5">
+    <div class="stack">
+        <section class="sticker s-paper taped"><h5><span class="card-title-icon"><i class="fa-solid fa-user"></i></span> My details</h5>
+<form method="post" action="{{ url_for('auth.update_profile') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="row g-3">
+                    <div class="col-md-6"><label class="form-label">Name</label><input class="form-control" name="name" value="{{ g.user.name }}" maxlength="80" required></div>
+                    <div class="col-md-6"><label class="form-label">Email</label><input class="form-control" value="{{ g.user.email }}" disabled></div>
+                    <div class="col-md-6"><label class="form-label">College</label><input class="form-control" name="college" value="{{ g.user.college }}" maxlength="120"></div>
+                    <div class="col-md-4"><label class="form-label">Course</label><input class="form-control" name="course" value="{{ g.user.course }}" maxlength="120"></div>
+                    <div class="col-md-2"><label class="form-label">Semester</label><input class="form-control" name="semester" value="{{ g.user.semester }}" maxlength="30"></div>
+                    <div class="col-md-6"><label class="form-label">Attendance target (%)</label><input class="form-control" type="number" name="attendance_target" min="1" max="100" value="{{ g.user.attendance_target }}" required></div>
+                    <div class="col-md-6"><label class="form-label">Monthly budget (₹)</label><input class="form-control" type="number" name="monthly_budget" min="0" step="1" value="{{ g.user.monthly_budget|int }}" required></div>
+                </div>
+                <button class="btn btn-primary" style="margin-top:1rem">Save Profile</button>
+            </form>
+        </section>
+        <section class="sticker s-blue"><h5><span class="card-title-icon" style="background:#fff"><i class="fa-solid fa-lock"></i></span> Change password</h5>
+<form method="post" action="{{ url_for('auth.change_password') }}" class="row g-3">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <div class="col-12"><label class="form-label">Current password</label><input class="form-control" type="password" name="current" required></div>
+                <div class="col-md-6"><label class="form-label">New password</label><input class="form-control" type="password" name="new" minlength="8" required></div>
+                <div class="col-md-6"><label class="form-label">Confirm new password</label><input class="form-control" type="password" name="confirm" minlength="8" required></div>
+                <div class="col-12"><button class="btn btn-secondary">Change Password</button></div>
+            </form>
+        </section>
+    </div>
+    <section class="sticker s-mint tilt-r"><h5><span class="card-title-icon" style="background:#fff"><i class="fa-solid fa-robot"></i></span> Pip's brain (AI)</h5>
+<p class="mb-2">Keys are read from the <code>.env</code> file on the server and are never sent to your browser.</p>
+            <ul class="list-unstyled">
+                <li><i class="fa-solid {{ 'fa-circle-check' if 'gemini' in ai.providers else 'fa-circle-xmark' }}"></i> Google Gemini: {{ 'key found' if 'gemini' in ai.providers else 'no key' }}</li>
+                <li><i class="fa-solid {{ 'fa-circle-check' if 'groq' in ai.providers else 'fa-circle-xmark' }}"></i> Groq: {{ 'key found' if 'groq' in ai.providers else 'no key' }}</li>
+            </ul>
+            <form method="post" action="{{ url_for('auth.update_ai') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="form-label" for="prov">Preferred provider</label>
+                <select class="form-select mb-2" id="prov" name="ai_provider">
+                    <option value="gemini" {{ 'selected' if (g.user.ai_provider or 'gemini') == 'gemini' }}>Gemini (primary)</option>
+                    <option value="groq" {{ 'selected' if g.user.ai_provider == 'groq' }}>Groq (alternative)</option>
+                </select>
+                <div class="item-meta mb-3">{% if ai.active %}Currently using: <strong>{{ ai.active|capitalize }}</strong>. If your preferred provider has no key, the other one is used.{% else %}No key configured. See README.md.{% endif %}</div>
+                <button class="btn btn-lav">Save</button>
+            </form>
+    </section>
+</div>
+{% endblock %}
