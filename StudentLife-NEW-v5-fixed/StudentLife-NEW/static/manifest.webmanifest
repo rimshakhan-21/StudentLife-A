@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "StudentLife AI",
+  "short_name": "StudentLife",
+  "description": "Your personal AI student companion",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#fff4ed",
+  "theme_color": "#8b5cf6",
+  "icons": [
+    {
+      "src": "/static/images/app-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/images/app-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
